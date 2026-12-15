@@ -66,6 +66,18 @@ func TestToolPDFRoutes(t *testing.T) {
 	if err != nil || !bytes.Equal(stored, pdf) {
 		t.Fatalf("PDF must live on disk: %v", err)
 	}
+	// pdf.js opens the document by URL and seeks with Range requests; a 206
+	// partial response is what keeps a 60 MB file from being fully downloaded.
+	req = httptest.NewRequest("GET", "/api/tools/pdf/"+strconv.FormatInt(up.ID, 10), nil)
+	req.Header.Set("Range", "bytes=0-9")
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, req)
+	if rr.Code != 206 || !bytes.Equal(rr.Body.Bytes(), pdf[:10]) {
+		t.Fatalf("range: %d %q", rr.Code, rr.Body.String())
+	}
+	if !strings.Contains(rr.Header().Get("Content-Range"), "bytes 0-9/") {
+		t.Fatalf("range header: %q", rr.Header().Get("Content-Range"))
+	}
 
 	payload := `{"overlays":[{"id":"a1","page":2,"type":"highlight","x":0.1,"y":0.2,"w":0.3,"h":0.05,"color":"#ffe08a","text":""},{"id":"a2","page":2,"type":"cover","x":0.4,"y":0.2,"w":0.2,"h":0.04,"color":"#ffffff","text":"corrigé"}]}`
 	rr = httptest.NewRecorder()

@@ -225,10 +225,10 @@ async function loadDocument(app) {
     setStatus('正在加载 PDF 引擎…');
     const lib = await pdfjs();
     setStatus('正在读取 PDF…');
-    const res = await fetch(s.doc.url);
-    if (!res.ok) throw new Error('PDF 读取失败');
-    const buf = await res.arrayBuffer();
-    s.pdf = await lib.getDocument({ data: new Uint8Array(buf) }).promise;
+    // Stream through the server's Range support instead of downloading the
+    // whole file: a 60 MB PDF must not be buffered in memory before page 1 can
+    // appear. pdf.js fetches only the byte ranges for pages it renders.
+    s.pdf = await lib.getDocument({ url: s.doc.url, rangeChunkSize: 65536 }).promise;
     const [saved, noteData] = await Promise.all([
       api(`api/tools/pdf/${s.doc.id}/overlays`),
       api(`api/notes?pdf_id=${s.doc.id}`),
@@ -247,18 +247,25 @@ async function loadDocument(app) {
         s.notes.push({ id: o.note_id, text: o.text, pdf_overlay_id: o.id, pdf_page: o.page });
       } catch (_) { /* leave the marker visible even if indexing failed */ }
     }
+    // Decide where to open before building shells: buildPages scrolls there
+    // before attaching the observer, so only the target page is rendered
+    // instead of page 1 followed by a jump.
+    let startPage = 0, startY = 0;
+    const pos = readSavedPosition(s.doc.id);
+    if (s.focusNote) {
+      const o = s.overlays.find(x => x.id === s.focusNote);
+      if (o) startPage = o.page;
+    } else if (pos.page > 0) {
+      startPage = pos.page;
+    } else {
+      startY = pos.y;
+    }
     setStatus('');
-    await buildPages(app);
+    await buildPages(app, startPage, startY);
     renderNotesPanel(app);
     if (s.focusNote) {
       const o = s.overlays.find(x => x.id === s.focusNote);
       if (o) { focusOverlay(app, o); s.focusNote = null; }
-    } else {
-      // Resume where the reader left off in this document. Pages have their
-      // aspect ratio reserved, so the saved offset maps to the same spot.
-      let savedY = 0;
-      try { savedY = Number(localStorage.getItem(scrollKey(s.doc.id)) || 0); } catch (_) { /* ignore */ }
-      if (savedY > 0) requestAnimationFrame(() => window.scrollTo(0, savedY));
     }
   } catch (err) {
     setStatus('加载失败：' + err.message, 'bad');
@@ -345,28 +352,30 @@ async function renderPage(app, el, num) {
   return task;
 }
 
-async function buildPages(app) {
+// Keep every page shell at its final size from the start. Without an explicit
+// width an unrendered canvas defaults to 300px, so page N shifts when it is
+// rendered and a page-based restore lands in the wrong place.
+function syncSurfaceWidths(app, s) {
+  const width = Math.round((s.baseWidth || 595) * s.scale);
+  app.querySelectorAll('.pdf-surface').forEach(el => { el.style.width = width + 'px'; });
+}
+
+async function buildPages(app, startPage = 0, startY = 0) {
   const s = state;
   const host = app.querySelector('#pdf-pages');
   if (!host || !s?.pdf) return;
   s.observer?.disconnect();
   host.innerHTML = '';
-  // Reserve the real aspect ratio up front so page heights are correct even
-  // before lazy rendering — scroll syncing and restore both rely on those
-  // heights. All pages of one PDF share the same viewport ratio.
-  let ratio = '210 / 297';
+  // All pages of one PDF share the same viewport ratio; reserve it up front
+  // so the shell heights are final before anything is rendered.
+  let baseWidth = 595, ratio = '595 / 842';
   try {
     const vp = (await s.pdf.getPage(1)).getViewport({ scale: 1 });
+    baseWidth = vp.width;
     ratio = `${vp.width} / ${vp.height}`;
   } catch (_) { /* keep the A4 fallback */ }
-  const surfaceStyle = `aspect-ratio:${ratio}`;
-  s.observer = new IntersectionObserver(entries => {
-    entries.forEach(en => {
-      if (!en.isIntersecting) return;
-      s.observer.unobserve(en.target);
-      renderPage(app, en.target, Number(en.target.dataset.page)).catch(err => toast('页面渲染失败：' + err.message));
-    });
-  }, { rootMargin: '500px' });
+  s.baseWidth = baseWidth;
+  const surfaceStyle = `aspect-ratio:${ratio};width:${Math.round(baseWidth * s.scale)}px`;
   for (let i = 1; i <= s.pdf.numPages; i++) {
     const el = document.createElement('div');
     el.className = 'pdf-page';
@@ -375,9 +384,25 @@ async function buildPages(app) {
       <div class="pdf-surface" style="${surfaceStyle}"><canvas></canvas><div class="pdf-overlay"></div><div class="pdf-marks"></div></div>`;
     host.appendChild(el);
     bindSurface(app, el, i);
-    s.observer.observe(el);
   }
   paintMarks(app);
+  // Jump to the remembered spot while the shells still have only their
+  // reserved size — before the observer can render page 1. Only pages within
+  // the observer's margin around this position will ever be fetched/drawn.
+  if (startPage > 0) {
+    const target = host.querySelector(`.pdf-page[data-page="${startPage}"]`);
+    if (target) window.scrollTo(0, Math.max(0, window.scrollY + target.getBoundingClientRect().top - 8));
+  } else if (startY > 0) {
+    window.scrollTo(0, startY);
+  }
+  s.observer = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (!en.isIntersecting) return;
+      s.observer.unobserve(en.target);
+      renderPage(app, en.target, Number(en.target.dataset.page)).catch(err => toast('页面渲染失败：' + err.message));
+    });
+  }, { rootMargin: '500px' });
+  host.querySelectorAll('.pdf-page').forEach(el => s.observer.observe(el));
 }
 
 function focusOverlay(app, o) {
@@ -538,10 +563,24 @@ function bindSurface(app, el, pageNo) {
 }
 
 function scrollKey(docId) { return `pdflighter:scroll:${docId}`; }
+function pageKey(docId) { return `pdflighter:page:${docId}`; }
 
-function saveScroll() {
+function saveScroll(app) {
   if (!state?.doc?.id) return;
   try { localStorage.setItem(scrollKey(state.doc.id), String(Math.round(window.scrollY))); } catch (_) { /* storage disabled */ }
+  // The page number is the robust anchor: a pixel offset drifts when the
+  // window size or zoom changes between visits.
+  const page = app && visiblePage(app, 64 + window.innerHeight * 0.22);
+  if (page) {
+    try { localStorage.setItem(pageKey(state.doc.id), String(page)); } catch (_) { /* storage disabled */ }
+  }
+}
+
+function readSavedPosition(docId) {
+  let y = 0, page = 0;
+  try { y = Number(localStorage.getItem(scrollKey(docId)) || 0) || 0; } catch (_) { /* ignore */ }
+  try { page = Number(localStorage.getItem(pageKey(docId)) || 0) || 0; } catch (_) { /* ignore */ }
+  return { y, page };
 }
 
 function bindApp(app) {
@@ -552,7 +591,7 @@ function bindApp(app) {
     if (scrollFrame) return;
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = 0;
-      saveScroll();
+      saveScroll(app);
       syncNotesToVisiblePage(app);
     });
   }, { passive: true });
@@ -713,6 +752,9 @@ async function changeZoom(app, delta) {
   s.scale = next;
   const label = app.querySelector('#pdf-zoom');
   if (label) label.textContent = `${Math.round(s.scale * 100)}%`;
+  // Resize every shell, not just rendered ones, so unrendered pages keep the
+  // right height and the observer/scroll maths stay consistent after zooming.
+  syncSurfaceWidths(app, s);
   const tasks = [];
   for (const el of app.querySelectorAll('.pdf-page.rendered')) {
     tasks.push(renderPage(app, el, Number(el.dataset.page)));
@@ -856,7 +898,7 @@ async function downloadAnnotated(app) {
 
 export async function flushPDFOverlays(app) {
   if (state?.doc && state.dirty) await saveOverlays(app);
-  saveScroll();
+  saveScroll(app);
 }
 
 export async function renderPDFLighter(app, docId, focusNote = null) {

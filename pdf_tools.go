@@ -293,11 +293,11 @@ func registerToolRoutes(mux *http.ServeMux, db *sql.DB) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/pdf")
-		w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
 		w.Header().Set("Content-Disposition", "inline; filename=\"pdf-"+strconv.FormatInt(id, 10)+".pdf\"")
 		w.Header().Set("Cache-Control", "private, max-age=3600")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		_, _ = w.Write(raw)
+		// Legacy blob rows use ServeContent too, so pdf.js can Range-seek them.
+		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(raw))
 	})
 }
 
