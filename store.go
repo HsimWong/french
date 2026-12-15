@@ -212,6 +212,11 @@ func migrate(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
+	// Created after the column migration: older databases lack `kind` when
+	// schema.sql runs, so the index cannot live there.
+	if _, err = db.Exec(`CREATE INDEX IF NOT EXISTS idx_homework_doc_kind ON homework_doc(kind, updated_at DESC)`); err != nil {
+		return err
+	}
 	if err = addColumns(db, "note", []struct{ name, ddl string }{
 		{"exercise_id", "ALTER TABLE note ADD COLUMN exercise_id INTEGER REFERENCES exercise(id)"},
 		{"question_id", "ALTER TABLE note ADD COLUMN question_id INTEGER REFERENCES question(id)"},

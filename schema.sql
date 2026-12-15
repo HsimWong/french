@@ -268,7 +268,6 @@ CREATE TABLE IF NOT EXISTS homework_doc (
   updated_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_homework_doc_updated ON homework_doc(updated_at DESC);
-CREATE INDEX IF NOT EXISTS idx_homework_doc_kind ON homework_doc(kind, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS homework_media (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,

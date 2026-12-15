@@ -192,3 +192,36 @@ func TestHomeworkKindIsolation(t *testing.T) {
 		t.Fatalf("legacy row missing from homework list: %s", rr.Body.String())
 	}
 }
+
+// schemaSQL runs before migrate(), so it must not reference columns that only
+// migrate adds (kind on old homework_doc tables).
+func TestSchemaSQLRunsOnLegacyHomeworkDoc(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "legacy.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec(schemaSQL); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`ALTER TABLE homework_doc DROP COLUMN kind;`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(schemaSQL); err != nil {
+		t.Fatalf("schema on legacy db: %v", err)
+	}
+	if err = migrate(db); err != nil {
+		t.Fatalf("migrate legacy db: %v", err)
+	}
+	cols, err := tableColumns(db, "homework_doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cols["kind"] {
+		t.Fatal("kind column missing after migrate")
+	}
+	var name string
+	if err = db.QueryRow(`SELECT name FROM sqlite_master WHERE type='index' AND name='idx_homework_doc_kind'`).Scan(&name); err != nil {
+		t.Fatalf("kind index missing after migrate: %v", err)
+	}
+}
