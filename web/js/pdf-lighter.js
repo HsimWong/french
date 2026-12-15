@@ -50,6 +50,15 @@ function tint(hex) {
   return /^#[0-9a-fA-F]{6}$/.test(hex || '') ? `${hex}70` : '#ffe08a70';
 }
 
+// Cover text sits directly on the page, so use a darker shade of the chosen
+// colour — the palette itself is pale and would be unreadable as font colour.
+function coverInk(hex) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex || '')) return '#111111';
+  const n = parseInt(hex.slice(1), 16);
+  const part = shift => Math.round(((n >> shift) & 255) * 0.55).toString(16).padStart(2, '0');
+  return `#${part(16)}${part(8)}${part(0)}`;
+}
+
 function humanSize(n) {
   const bytes = Number(n) || 0;
   if (bytes < 1024) return `${bytes} B`;
@@ -286,7 +295,7 @@ function markHTML(o, pageWidth, noteIndex) {
       <button type="button" data-mark-edit="${id}" title="编辑覆盖文字">编辑</button>
       <button type="button" data-mark-del="${id}" title="取消覆盖">取消</button></span>`;
     return `<div class="pdf-mark pdf-cover-wrap" data-mark="${id}" style="${pos}${size}">
-      ${bar}<div class="pdf-cover" style="font-size:${font}px"><span class="pdf-cover-text" contenteditable="true" spellcheck="false"
+      ${bar}<div class="pdf-cover" style="font-size:${font}px;color:${coverInk(o.color)}"><span class="pdf-cover-text" contenteditable="true" spellcheck="false"
       data-cover-text="${id}" title="直接修改文字，Enter 换行">${esc(o.text || '')}</span></div></div>`;
   }
   // A note is a highlighted region with a number badge; the text itself is
@@ -774,7 +783,7 @@ async function downloadAnnotated(app) {
           ctx.strokeStyle = '#888888';
           ctx.lineWidth = 1;
           ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-          ctx.fillStyle = '#111111';
+          ctx.fillStyle = coverInk(o.color);
           ctx.font = `${Math.max(10, Math.min(22, Math.round(vp.width * 0.018)))}px sans-serif`;
           ctx.textBaseline = 'middle';
           const lines = wrapText(ctx, o.text || '', Math.max(1, w - 6));
