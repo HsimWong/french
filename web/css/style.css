@@ -380,6 +380,7 @@ body.dict-open .toc .tip{display:none}
 }
 .hw-preview .md-media{display:block;max-width:100%;max-height:420px;margin:8px 0;border-radius:6px}
 .hw-preview .md-img{max-height:420px}
+.hw-view{min-height:240px;max-height:none;overflow:visible;padding:18px 22px}
 .hw-docs-head{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
 .hw-docs-head h2{font-size:14px;color:var(--blue-dark);margin:0}
 .hw-docs-head span{font-size:11px;color:var(--faint)}

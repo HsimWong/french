@@ -39,8 +39,6 @@ export async function flushHomeworkDoc() {
 
 async function save(a, force = false) {
   if (!a || a.saving || (!a.dirty && !force)) return;
-  const base = (CONF[a.kind] || CONF.homework).base;
-  if (location.hash.split('?')[0] !== `#${base}/${a.id}`) return;
   const editor = document.getElementById('hw-source');
   const nameInput = document.getElementById('hw-name');
   if (!editor) return;
@@ -85,7 +83,7 @@ async function renderIndex(app, kind) {
   app.querySelector('#hw-new').addEventListener('click', async () => {
     try {
       const r = await api('api/homework', { method: 'POST', body: JSON.stringify({ name: cfg.blank, markdown: '', kind }) });
-      location.hash = `#${cfg.base}/${r.id}`;
+      location.hash = `#${cfg.base}/${r.id}/edit`;
     } catch (err) { toast('新建失败：' + err.message); }
   });
   app.querySelector('#hw-md-file').addEventListener('change', async e => {
@@ -97,7 +95,7 @@ async function renderIndex(app, kind) {
       const text = await file.text();
       const name = file.name.replace(/\.(md|markdown|txt)$/i, '') || cfg.blank;
       const r = await api('api/homework', { method: 'POST', body: JSON.stringify({ name, markdown: text, kind }) });
-      location.hash = `#${cfg.base}/${r.id}`;
+      location.hash = `#${cfg.base}/${r.id}/edit`;
     } catch (err) { toast('上传失败：' + err.message); }
   });
 }
@@ -129,6 +127,27 @@ async function loadList(app, kind) {
       await loadList(app, kind);
     } catch (err) { toast('删除失败：' + err.message); }
   });
+}
+
+async function renderView(app, id, kind) {
+  const cfg = CONF[kind] || CONF.homework;
+  active = null;
+  let doc;
+  try {
+    doc = await api(`api/homework/${id}`);
+  } catch (err) {
+    app.innerHTML = `${pageHead(cfg.title, '读取失败')}<div class="card empty">${esc(err.message)} · <a href="#${cfg.base}">返回列表</a></div>`;
+    return;
+  }
+  app.innerHTML = `
+    ${pageHead(doc.name, cfg.title)}
+    <div class="hw-editor-bar card">
+      <a class="btn btn-sm" href="#${cfg.base}">← ${cfg.title}列表</a>
+      <span class="spacer"></span>
+      <a class="btn btn-primary btn-sm" href="#${cfg.base}/${id}/edit">编辑</a>
+    </div>
+    <article class="card hw-preview hw-view md-body" id="hw-view"></article>`;
+  app.querySelector('#hw-view').innerHTML = renderMarkdown(doc.markdown) || '<span class="sum-placeholder">还没有内容，点击「编辑」开始写…</span>';
 }
 
 async function renderEditor(app, id, kind) {
@@ -263,9 +282,10 @@ async function renderEditor(app, id, kind) {
 // collection to show, everything else (editor, media, autosave) is shared.
 export async function homeworkRoute(app, path) {
   const kind = path.startsWith('/lesson-notes') ? 'lesson' : 'homework';
-  const m = path.match(/^\/(homework|lesson-notes)\/(\d+)$/);
+  const m = path.match(/^\/(homework|lesson-notes)\/(\d+)(\/edit)?$/);
   if (m) {
-    await renderEditor(app, m[2], kind);
+    if (m[3]) await renderEditor(app, m[2], kind);
+    else await renderView(app, m[2], kind);
     return;
   }
   await renderIndex(app, kind);
