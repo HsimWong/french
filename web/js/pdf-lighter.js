@@ -15,6 +15,7 @@ const MODES = [
 let libPromise = null;
 let pdfLibPromise = null;
 let state = null;
+let scrollFrame = 0;
 const boundApps = new WeakSet();
 
 function pdfjs() {
@@ -102,7 +103,7 @@ function notesPanelHTML(s) {
   return `<aside class="pdf-notes-panel">
     <div class="pdf-notes-head">批注 <span>${notes.length}</span></div>
     <div id="pdf-notes-list">${notes.length ? notes.map((o, i) => `
-      <div class="pdf-note-item" data-note-overlay="${esc(o.id)}">
+      <div class="pdf-note-item" data-note-overlay="${esc(o.id)}" data-page="${o.page}">
         <div class="pdf-note-meta"><span class="pdf-note-no">${i + 1}</span> 第 ${o.page} 页
           <span class="pdf-note-actions">
             <button type="button" class="btn btn-sm" data-pdf-note-jump="${esc(o.id)}">定位</button>
@@ -256,6 +257,7 @@ function renderNotesPanel(app) {
   const wrap = document.createElement('div');
   wrap.innerHTML = notesPanelHTML(state);
   old.replaceWith(wrap.firstElementChild);
+  syncNotesToVisiblePage(app);
 }
 
 function markHTML(o, pageWidth, noteIndex) {
@@ -271,9 +273,14 @@ function markHTML(o, pageWidth, noteIndex) {
       style="${pos}${size}background:${tint(o.color)}">${tools}</div>`;
   }
   if (o.type === 'cover') {
-    return `<div class="pdf-mark pdf-cover" data-mark="${id}"
-      style="${pos}${size}font-size:${font}px"><span class="pdf-cover-text" contenteditable="true" spellcheck="false"
-      data-cover-text="${id}" title="直接点击修改文字">${esc(o.text || '')}</span>${tools}</div>`;
+    // Keep the controls out of the editable text box: a small bar sits above
+    // the region, the box itself only holds the replacement text.
+    const bar = `<span class="pdf-cover-bar">
+      <button type="button" data-mark-edit="${id}" title="编辑覆盖文字">编辑</button>
+      <button type="button" data-mark-del="${id}" title="取消覆盖">取消</button></span>`;
+    return `<div class="pdf-mark pdf-cover-wrap" data-mark="${id}" style="${pos}${size}">
+      ${bar}<div class="pdf-cover" style="font-size:${font}px"><span class="pdf-cover-text" contenteditable="true" spellcheck="false"
+      data-cover-text="${id}" title="直接点击修改文字">${esc(o.text || '')}</span></div></div>`;
   }
   // A note is a highlighted region with a number badge; the text itself is
   // edited in the right-side panel, not pasted onto the page.
@@ -362,6 +369,45 @@ function focusOverlay(app, o) {
   }
 }
 
+// Scroll only the notes panel (not the whole window) so a panel-driven jump
+// never moves the PDF page out from under the reader.
+function focusNoteInPanel(app, overlayID) {
+  const input = app.querySelector(`[data-pdf-note-text="${overlayID}"]`);
+  if (!input) return;
+  input.focus({ preventScroll: true });
+  const panel = app.querySelector('.pdf-notes-panel');
+  const item = input.closest('.pdf-note-item');
+  if (!panel || !item) return;
+  const pr = panel.getBoundingClientRect();
+  const ir = item.getBoundingClientRect();
+  if (ir.top < pr.top + 8 || ir.bottom > pr.bottom - 8) panel.scrollTop += ir.top - pr.top - 8;
+}
+
+// As the reader scrolls the PDF, keep the right-side notes in step with the
+// page currently under the reading line.
+function syncNotesToVisiblePage(app) {
+  if (!state?.pdf) return;
+  const panel = app.querySelector('.pdf-notes-panel');
+  if (!panel) return;
+  const active = document.activeElement;
+  if (active && panel.contains(active) && active.tagName === 'TEXTAREA') return;
+  const items = [...panel.querySelectorAll('.pdf-note-item')];
+  if (!items.length) return;
+  const line = window.innerHeight * 0.3;
+  let page = 0;
+  for (const el of app.querySelectorAll('.pdf-page')) {
+    const r = el.getBoundingClientRect();
+    if (r.top <= line && r.bottom > line) { page = Number(el.dataset.page); break; }
+  }
+  if (!page) return;
+  const onPage = items.find(el => Number(el.dataset.page) === page);
+  if (!onPage) return;
+  items.forEach(el => el.classList.toggle('active', el === onPage));
+  const pr = panel.getBoundingClientRect();
+  const ir = onPage.getBoundingClientRect();
+  if (ir.top < pr.top + 8 || ir.bottom > pr.bottom - 8) panel.scrollTop += ir.top - pr.top - 8;
+}
+
 function bindSurface(app, el, pageNo) {
   const overlay = el.querySelector('.pdf-overlay');
   let start = null;
@@ -414,12 +460,16 @@ function bindSurface(app, el, pageNo) {
     };
     s.overlays.push(o);
     paintMarks(app);
+    if (s.mode === 'cover') {
+      // Drop straight into editing the replacement text, no extra click.
+      const input = app.querySelector(`[data-cover-text="${o.id}"]`);
+      if (input) input.focus();
+    }
     if (s.mode === 'note') {
       // Show the right-side annotation area immediately, even if the note row
       // is still being created.
       renderNotesPanel(app);
-      const input = app.querySelector(`[data-pdf-note-text="${o.id}"]`);
-      if (input) { input.focus(); input.scrollIntoView({ block: 'nearest' }); }
+      focusNoteInPanel(app, o.id);
       try {
         o.note_id = await createNoteRecord(o);
         s.notes.push({ id: o.note_id, text: o.text, pdf_overlay_id: o.id, pdf_page: o.page });
@@ -437,6 +487,14 @@ function bindSurface(app, el, pageNo) {
 function bindApp(app) {
   if (boundApps.has(app)) return;
   boundApps.add(app);
+  window.addEventListener('scroll', () => {
+    if (!state?.pdf || !app.querySelector('.pdf-notes-panel')) return;
+    if (scrollFrame) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      syncNotesToVisiblePage(app);
+    });
+  }, { passive: true });
   app.addEventListener('click', async e => {
     const s = state;
     if (!s) return;
@@ -461,8 +519,7 @@ function bindApp(app) {
     // Clicking the number badge on the page scrolls to its note in the panel.
     const badge = e.target.closest('[data-pdf-note-focus]');
     if (badge) {
-      const input = app.querySelector(`[data-pdf-note-text="${badge.dataset.pdfNoteFocus}"]`);
-      if (input) { input.focus({ preventScroll: false }); input.scrollIntoView({ block: 'nearest' }); }
+      focusNoteInPanel(app, badge.dataset.pdfNoteFocus);
       return;
     }
     const noteDel = e.target.closest('[data-pdf-note-del]');
@@ -497,10 +554,9 @@ function bindApp(app) {
       const o = s.overlays.find(x => x.id === edit.dataset.markEdit);
       const input = o?.type === 'cover'
         ? app.querySelector(`[data-cover-text="${o.id}"]`)
-        : o?.type === 'note'
-          ? app.querySelector(`[data-pdf-note-text="${o.id}"]`)
-          : null;
+        : null;
       if (input) { input.focus(); input.scrollIntoView({ block: 'nearest' }); return; }
+      if (o?.type === 'note') { focusNoteInPanel(app, o.id); return; }
       if (!o) return;
       const text = prompt('修改内容：', o.text || '');
       if (text === null) return;
