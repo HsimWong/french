@@ -96,17 +96,21 @@ function uploadHTML(list) {
 }
 
 function notesPanelHTML(s) {
-  const notes = (s.overlays || []).filter(o => o.type === 'note' && o.note_id);
+  // Show every annotation overlay, even if its note row has not been created
+  // yet — the panel must always be the place where annotations are written.
+  const notes = (s.overlays || []).filter(o => o.type === 'note');
   return `<aside class="pdf-notes-panel">
-    <div class="pdf-notes-head">笔记 <span>${notes.length}</span></div>
-    <div id="pdf-notes-list">${notes.length ? notes.map(o => `
+    <div class="pdf-notes-head">批注 <span>${notes.length}</span></div>
+    <div id="pdf-notes-list">${notes.length ? notes.map((o, i) => `
       <div class="pdf-note-item" data-note-overlay="${esc(o.id)}">
-        <div class="pdf-note-meta">第 ${o.page} 页
-          <button type="button" class="btn btn-sm" data-pdf-note-jump="${esc(o.id)}">定位</button>
-          <button type="button" class="btn btn-sm btn-danger" data-pdf-note-del="${o.note_id}">删除</button>
+        <div class="pdf-note-meta"><span class="pdf-note-no">${i + 1}</span> 第 ${o.page} 页
+          <span class="pdf-note-actions">
+            <button type="button" class="btn btn-sm" data-pdf-note-jump="${esc(o.id)}">定位</button>
+            <button type="button" class="btn btn-sm btn-danger" data-pdf-note-del="${esc(o.id)}">删除</button>
+          </span>
         </div>
-        <textarea rows="3" data-pdf-note-text="${o.note_id}" placeholder="写点笔记…">${esc(o.text || '')}</textarea>
-      </div>`).join('') : '<div class="pdf-note-empty">用“批注”工具框选页面，文字会显示在这里，并进入笔记汇总。</div>'}</div>
+        <textarea rows="3" data-pdf-note-text="${esc(o.id)}" placeholder="写点笔记…">${esc(o.text || '')}</textarea>
+      </div>`).join('') : '<div class="pdf-note-empty">用“批注”工具框选区域，页面上会高亮该区域并标号，文字在这里编辑，并进入笔记汇总。</div>'}</div>
   </aside>`;
 }
 
@@ -172,15 +176,28 @@ async function createNoteRecord(o) {
   return r.id;
 }
 
-async function saveNoteText(noteID, text) {
-  const o = state.overlays.find(x => x.note_id === Number(noteID));
-  if (o) o.text = text;
-  const n = state.notes.find(x => x.id === Number(noteID));
-  if (n) n.text = text;
-  try {
-    await api(`api/notes/${noteID}`, { method: 'PUT', body: JSON.stringify({ text }) });
-  } catch (err) {
-    toast('笔记保存失败：' + err.message);
+async function saveNoteText(overlayID, text) {
+  const o = state.overlays.find(x => x.id === overlayID);
+  if (!o) return;
+  o.text = text;
+  if (!o.note_id) {
+    // The first edit can happen before indexing finished; create the note row
+    // now so 笔记汇总 picks it up.
+    try {
+      o.note_id = await createNoteRecord(o);
+      state.notes.push({ id: o.note_id, text, pdf_overlay_id: o.id, pdf_page: o.page });
+    } catch (err) {
+      toast('笔记索引失败：' + err.message);
+      return;
+    }
+  } else {
+    const n = state.notes.find(x => x.id === o.note_id);
+    if (n) n.text = text;
+    try {
+      await api(`api/notes/${o.note_id}`, { method: 'PUT', body: JSON.stringify({ text }) });
+    } catch (err) {
+      toast('笔记保存失败：' + err.message);
+    }
   }
 }
 
@@ -241,7 +258,7 @@ function renderNotesPanel(app) {
   old.replaceWith(wrap.firstElementChild);
 }
 
-function markHTML(o, pageWidth) {
+function markHTML(o, pageWidth, noteIndex) {
   const id = esc(o.id);
   const pos = `left:${(o.x * 100).toFixed(3)}%;top:${(o.y * 100).toFixed(3)}%;`;
   const size = `width:${(o.w * 100).toFixed(3)}%;height:${(o.h * 100).toFixed(3)}%;`;
@@ -258,20 +275,23 @@ function markHTML(o, pageWidth) {
       style="${pos}${size}font-size:${font}px"><span class="pdf-cover-text" contenteditable="true" spellcheck="false"
       data-cover-text="${id}" title="直接点击修改文字">${esc(o.text || '')}</span>${tools}</div>`;
   }
-  return `<div class="pdf-mark pdf-note" data-mark="${id}"
-    style="${pos}max-width:${Math.max(180, Math.round(pageWidth * 0.3))}px;font-size:${Math.max(11, font - 1)}px;border-color:${o.color}">
-    <span class="pdf-note-text">${esc(o.text || '')}</span>${tools}</div>`;
+  // A note is a highlighted region with a number badge; the text itself is
+  // edited in the right-side panel, not pasted onto the page.
+  return `<div class="pdf-mark pdf-note-region" data-mark="${id}"
+    style="${pos}${size}background:${tint(o.color)};border-color:${o.color}">
+    <button type="button" class="pdf-note-badge" data-pdf-note-focus="${id}" title="跳到批注">${noteIndex}</button>${tools}</div>`;
 }
 
 function paintMarks(app) {
   if (!state?.pdf) return;
+  const noteOrder = new Map(state.overlays.filter(o => o.type === 'note').map((o, i) => [o.id, i + 1]));
   app.querySelectorAll('.pdf-page').forEach(el => {
     const page = Number(el.dataset.page);
     const surface = el.querySelector('.pdf-surface');
     const box = el.querySelector('.pdf-marks');
     if (!box || !surface) return;
     box.innerHTML = state.overlays.filter(o => o.page === page)
-      .map(o => markHTML(o, surface.clientWidth || 720)).join('');
+      .map(o => markHTML(o, surface.clientWidth || 720, noteOrder.get(o.id) || 1)).join('');
   });
 }
 
@@ -393,16 +413,18 @@ function bindSurface(app, el, pageNo) {
       color: s.color, text: '', note_id: 0,
     };
     s.overlays.push(o);
+    paintMarks(app);
     if (s.mode === 'note') {
+      // Show the right-side annotation area immediately, even if the note row
+      // is still being created.
+      renderNotesPanel(app);
+      const input = app.querySelector(`[data-pdf-note-text="${o.id}"]`);
+      if (input) { input.focus(); input.scrollIntoView({ block: 'nearest' }); }
       try {
         o.note_id = await createNoteRecord(o);
-        s.notes.push({ id: o.note_id, text: '', pdf_overlay_id: o.id, pdf_page: o.page });
+        s.notes.push({ id: o.note_id, text: o.text, pdf_overlay_id: o.id, pdf_page: o.page });
       } catch (err) { toast('笔记索引失败：' + err.message); }
-      renderNotesPanel(app);
-      const input = app.querySelector(`[data-pdf-note-text="${o.note_id}"]`);
-      if (input) input.focus();
     }
-    paintMarks(app);
     scheduleSave(app);
   });
   overlay.addEventListener('pointercancel', () => {
@@ -436,17 +458,25 @@ function bindApp(app) {
       if (o) focusOverlay(app, o);
       return;
     }
+    // Clicking the number badge on the page scrolls to its note in the panel.
+    const badge = e.target.closest('[data-pdf-note-focus]');
+    if (badge) {
+      const input = app.querySelector(`[data-pdf-note-text="${badge.dataset.pdfNoteFocus}"]`);
+      if (input) { input.focus({ preventScroll: false }); input.scrollIntoView({ block: 'nearest' }); }
+      return;
+    }
     const noteDel = e.target.closest('[data-pdf-note-del]');
     if (noteDel) {
-      const id = Number(noteDel.dataset.pdfNoteDel);
-      try {
-        await api(`api/notes/${id}`, { method: 'DELETE' });
-        s.overlays = s.overlays.filter(x => x.note_id !== id);
-        s.notes = s.notes.filter(x => x.id !== id);
-        paintMarks(app);
-        renderNotesPanel(app);
-        scheduleSave(app);
-      } catch (err) { toast('删除笔记失败：' + err.message); }
+      const oid = noteDel.dataset.pdfNoteDel;
+      const o = s.overlays.find(x => x.id === oid);
+      if (o?.note_id) {
+        try { await api(`api/notes/${o.note_id}`, { method: 'DELETE' }); } catch (err) { toast('删除笔记失败：' + err.message); }
+        s.notes = s.notes.filter(x => x.id !== o.note_id);
+      }
+      s.overlays = s.overlays.filter(x => x.id !== oid);
+      paintMarks(app);
+      renderNotesPanel(app);
+      scheduleSave(app);
       return;
     }
     const del = e.target.closest('[data-mark-del]');
@@ -465,13 +495,12 @@ function bindApp(app) {
     const edit = e.target.closest('[data-mark-edit]');
     if (edit) {
       const o = s.overlays.find(x => x.id === edit.dataset.markEdit);
-      if (o?.type === 'note' || o?.type === 'cover') {
-        const input = o.type === 'cover'
-          ? app.querySelector(`[data-cover-text="${o.id}"]`)
-          : app.querySelector(`[data-pdf-note-text="${o.note_id}"]`);
-        if (input) { input.focus(); input.scrollIntoView({ block: 'nearest' }); }
-        return;
-      }
+      const input = o?.type === 'cover'
+        ? app.querySelector(`[data-cover-text="${o.id}"]`)
+        : o?.type === 'note'
+          ? app.querySelector(`[data-pdf-note-text="${o.id}"]`)
+          : null;
+      if (input) { input.focus(); input.scrollIntoView({ block: 'nearest' }); return; }
       if (!o) return;
       const text = prompt('修改内容：', o.text || '');
       if (text === null) return;
@@ -504,11 +533,13 @@ function bindApp(app) {
     }
     const note = e.target.closest('[data-pdf-note-text]');
     if (note) {
-      const id = note.dataset.pdfNoteText;
+      const oid = note.dataset.pdfNoteText;
       const text = note.value.slice(0, 4000);
+      const o = s.overlays.find(x => x.id === oid);
+      if (o) o.text = text;
       const timers = noteTimers();
-      clearTimeout(timers.get(id));
-      timers.set(id, setTimeout(() => saveNoteText(id, text), 600));
+      clearTimeout(timers.get(oid));
+      timers.set(oid, setTimeout(() => saveNoteText(oid, text), 600));
     }
   });
 }
@@ -575,7 +606,8 @@ async function downloadAnnotated(app) {
     const lib = await pdfjs();
     const raw = await fetch(s.doc.url).then(r => r.arrayBuffer());
     const renderDoc = await lib.getDocument({ data: new Uint8Array(raw) }).promise;
-    const notePages = s.overlays.filter(o => o.type === 'note' && o.note_id);
+    const notePages = s.overlays.filter(o => o.type === 'note');
+    const noteNumbers = new Map(notePages.map((o, i) => [o.id, i + 1]));
     for (let num = 1; num <= src.getPageCount(); num++) {
       say(`正在生成第 ${num} / ${src.getPageCount()} 页…`);
       const page = await renderDoc.getPage(num);
@@ -607,16 +639,23 @@ async function downloadAnnotated(app) {
           const lines = wrapText(ctx, o.text || '', Math.max(1, w - 6));
           lines.forEach((line, i) => ctx.fillText(line, x + 3, y + h / 2 + (i - (lines.length - 1) / 2) * 14));
         } else if (o.type === 'note') {
-          const noteW = Math.max(150, Math.min(vp.width * 0.34, 340));
-          ctx.fillStyle = '#fff3c4';
-          ctx.fillRect(x, y, noteW, 22);
+          ctx.save();
+          ctx.globalAlpha = 0.34;
+          ctx.fillStyle = /^#[0-9a-fA-F]{6}$/.test(o.color) ? o.color : '#ffe08a';
+          ctx.fillRect(x, y, w, h);
+          ctx.restore();
           ctx.strokeStyle = '#b26a08';
-          ctx.strokeRect(x + 0.5, y + 0.5, noteW - 1, 21);
-          ctx.fillStyle = '#4a3b13';
-          ctx.font = '12px sans-serif';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+          const no = String(noteNumbers.get(o.id) || 1);
+          ctx.fillStyle = '#b26a08';
+          ctx.beginPath();
+          ctx.arc(x + 1, Math.max(9, y), 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 11px sans-serif';
           ctx.textBaseline = 'middle';
-          const text = String(o.text || '').replace(/\s+/g, ' ').slice(0, 80);
-          ctx.fillText(text, x + 5, y + 11, noteW - 10);
+          ctx.fillText(no, x - 2, Math.max(9, y) + 1);
         }
       }
       const png = canvas.toDataURL('image/png').split(',')[1];
@@ -638,10 +677,12 @@ async function downloadAnnotated(app) {
       notePages.forEach((o, i) => {
         const y = 150 + i * 90;
         if (y > c.height - 90) return;
+        ctx.fillStyle = '#b26a08';
+        ctx.fillText(`#${i + 1}`, 70, y);
         ctx.fillStyle = '#666666';
-        ctx.fillText(`第 ${o.page} 页`, 70, y);
+        ctx.fillText(`第 ${o.page} 页`, 130, y);
         ctx.fillStyle = '#111111';
-        ctx.fillText(String(o.text || '').slice(0, 90), 220, y);
+        ctx.fillText(String(o.text || '').slice(0, 90), 240, y);
       });
       const png = c.toDataURL('image/png').split(',')[1];
       const bytes = Uint8Array.from(atob(png), c2 => c2.charCodeAt(0));

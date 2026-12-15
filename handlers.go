@@ -594,7 +594,7 @@ func registerRoutes(mux *http.ServeMux, db *sql.DB) {
 		}
 		now := time.Now().Format(time.RFC3339)
 		res, err := db.Exec(`INSERT INTO note(user_id, chapter_id, block_id, exercise_id, question_id, pdf_id, pdf_page, pdf_overlay_id, page_no, start_offset, end_offset, quote, text, created_at, updated_at)
-			VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?,?)`, body.ChapterID, body.BlockID, body.ExerciseID,
+			VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, body.ChapterID, body.BlockID, body.ExerciseID,
 			body.QuestionID, body.PDFID, body.PDFPage, body.PDFOverlayID, body.PageNo,
 			body.StartOffset, body.EndOffset, body.Quote, body.Text, now, now)
 		if err != nil {

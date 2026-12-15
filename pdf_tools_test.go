@@ -84,3 +84,62 @@ func TestToolPDFRoutes(t *testing.T) {
 		t.Fatalf("overlay round trip: %s %v", rr.Body.String(), err)
 	}
 }
+
+// Creating a PDF annotation must work with an empty text and an overlay id:
+// the INSERT gained pdf columns and previously had one placeholder too few.
+func TestPDFNoteCreation(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "notes.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec(schemaSQL); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`INSERT INTO course(id, code, title_fr, level, source_book) VALUES(1,'T','Test','A1','test')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`INSERT INTO chapter(id, course_id, seq, title_fr) VALUES(1,1,1,'Chapitre 1')`); err != nil {
+		t.Fatal(err)
+	}
+	res, err := db.Exec(`INSERT INTO tool_pdf(name, size, data, overlays_json, created_at, updated_at)
+		VALUES('doc.pdf', 100, ?, '[]', ?, ?)`, []byte{}, "now", "now")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdfID, _ := res.LastInsertId()
+
+	mux := http.NewServeMux()
+	registerRoutes(mux, db)
+
+	payload := `{"pdf_id":` + strconv.FormatInt(pdfID, 10) + `,"pdf_page":3,"pdf_overlay_id":"ov-1","quote":"PDF 第 3 页","text":""}`
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/api/notes", strings.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(rr, req)
+	if rr.Code != 201 {
+		t.Fatalf("create PDF note: %d %s", rr.Code, rr.Body.String())
+	}
+	var created struct {
+		ID int `json:"id"`
+	}
+	if err = json.Unmarshal(rr.Body.Bytes(), &created); err != nil || created.ID == 0 {
+		t.Fatalf("create response: %s %v", rr.Body.String(), err)
+	}
+
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest("GET", "/api/notes?pdf_id="+strconv.FormatInt(pdfID, 10), nil))
+	var listed struct {
+		Notes []struct {
+			ID           int    `json:"id"`
+			PDFOverlayID string `json:"pdf_overlay_id"`
+			Text         string `json:"text"`
+		} `json:"notes"`
+	}
+	if err = json.Unmarshal(rr.Body.Bytes(), &listed); err != nil || len(listed.Notes) != 1 {
+		t.Fatalf("list PDF notes: %s %v", rr.Body.String(), err)
+	}
+	if listed.Notes[0].PDFOverlayID != "ov-1" {
+		t.Fatalf("overlay id lost: %+v", listed.Notes[0])
+	}
+}
