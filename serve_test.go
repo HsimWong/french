@@ -15,7 +15,11 @@ func TestDictionaryAssetsAreServed(t *testing.T) {
 	}
 	srv := httptest.NewServer(http.FileServer(http.FS(assets)))
 	defer srv.Close()
-	for _, path := range []string{"/js/app.js", "/js/dictionary.js", "/js/ui-core.js", "/css/style.css"} {
+	for _, path := range []string{
+		"/js/app.js", "/js/dictionary.js", "/js/ui-core.js", "/css/style.css",
+		"/js/tools.js", "/js/pdf-lighter.js",
+		"/js/vendor/pdfjs/pdf.min.mjs", "/js/vendor/pdfjs/pdf.worker.min.mjs",
+	} {
 		resp, err := http.Get(srv.URL + path)
 		if err != nil {
 			t.Fatal(err)

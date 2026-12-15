@@ -237,4 +237,17 @@ CREATE TABLE IF NOT EXISTS speaking_video (
 );
 CREATE INDEX IF NOT EXISTS idx_speaking_video_practice ON speaking_video(practice_id, created_at DESC);
 
+-- PDF lighter documents. The PDF bytes and their overlays live together in
+-- french.db so one file remains a complete backup, same as note images.
+CREATE TABLE IF NOT EXISTS tool_pdf (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  name          TEXT NOT NULL,
+  size          INTEGER NOT NULL,
+  data          BLOB NOT NULL,
+  overlays_json TEXT NOT NULL DEFAULT '[]',
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tool_pdf_created ON tool_pdf(created_at DESC);
+
 INSERT OR IGNORE INTO meta(key, value) VALUES ('answer_import_hint', 'pending');
