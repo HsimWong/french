@@ -282,11 +282,12 @@ function markHTML(o, pageWidth, noteIndex) {
     // Keep the controls out of the editable text box: a small bar sits above
     // the region, the box itself only holds the replacement text.
     const bar = `<span class="pdf-cover-bar">
+      <span class="pdf-cover-drag" data-cover-drag="${id}" title="按住拖动可移动覆盖框">✥</span>
       <button type="button" data-mark-edit="${id}" title="编辑覆盖文字">编辑</button>
       <button type="button" data-mark-del="${id}" title="取消覆盖">取消</button></span>`;
     return `<div class="pdf-mark pdf-cover-wrap" data-mark="${id}" style="${pos}${size}">
       ${bar}<div class="pdf-cover" style="font-size:${font}px"><span class="pdf-cover-text" contenteditable="true" spellcheck="false"
-      data-cover-text="${id}" title="直接点击修改文字">${esc(o.text || '')}</span></div></div>`;
+      data-cover-text="${id}" title="直接修改文字，Enter 换行">${esc(o.text || '')}</span></div></div>`;
   }
   // A note is a highlighted region with a number badge; the text itself is
   // edited in the right-side panel, not pasted onto the page.
@@ -546,6 +547,38 @@ function bindApp(app) {
       syncNotesToVisiblePage(app);
     });
   }, { passive: true });
+  let coverDrag = null;
+  app.addEventListener('pointerdown', e => {
+    const handle = e.target.closest('[data-cover-drag]');
+    if (!handle || e.button !== 0) return;
+    const o = state?.overlays.find(x => x.id === handle.dataset.coverDrag);
+    const mark = handle.closest('.pdf-mark');
+    const surface = mark?.closest('.pdf-page')?.querySelector('.pdf-surface');
+    if (!o || !mark || !surface) return;
+    e.preventDefault();
+    e.stopPropagation();
+    coverDrag = { handle, o, mark, sx: e.clientX, sy: e.clientY, ox: o.x, oy: o.y, sr: surface.getBoundingClientRect(), moved: false };
+    mark.classList.add('dragging');
+    handle.setPointerCapture(e.pointerId);
+  });
+  app.addEventListener('pointermove', e => {
+    const d = coverDrag;
+    if (!d) return;
+    d.o.x = Math.max(0, Math.min(1 - d.o.w, d.ox + (e.clientX - d.sx) / d.sr.width));
+    d.o.y = Math.max(0, Math.min(1 - d.o.h, d.oy + (e.clientY - d.sy) / d.sr.height));
+    d.mark.style.left = `${(d.o.x * 100).toFixed(3)}%`;
+    d.mark.style.top = `${(d.o.y * 100).toFixed(3)}%`;
+    d.moved = true;
+  });
+  const endCoverDrag = () => {
+    const d = coverDrag;
+    if (!d) return;
+    coverDrag = null;
+    d.mark.classList.remove('dragging');
+    if (d.moved) scheduleSave(app);
+  };
+  app.addEventListener('pointerup', endCoverDrag);
+  app.addEventListener('pointercancel', endCoverDrag);
   app.addEventListener('click', async e => {
     const s = state;
     if (!s) return;
@@ -635,7 +668,7 @@ function bindApp(app) {
     const cover = e.target.closest('[data-cover-text]');
     if (cover) {
       const o = s.overlays.find(x => x.id === cover.dataset.coverText);
-      if (o) { o.text = cover.textContent.replace(/\n/g, ' ').slice(0, 4000); scheduleSave(app); }
+      if (o) { o.text = cover.innerText.slice(0, 4000); scheduleSave(app); }
       return;
     }
     const note = e.target.closest('[data-pdf-note-text]');
