@@ -6,6 +6,12 @@ import { esc } from './ui-core.js';
 
 function inline(src) {
   let s = esc(src);
+  // Homework media: only our own media endpoint is accepted. Audio/video use
+  // the !audio[...](url) / !video[...](url) extension; plain ![]() is an image.
+  s = s.replace(/!(audio|video)\[([^\]]*)\]\((\/?api\/homework\/media\/\d+)\)/g,
+    (_, kind, label, url) => `<${kind} class="md-media" controls preload="metadata" src="${url}" title="${label || kind}"></${kind}>`);
+  s = s.replace(/!\[([^\]]*)\]\((\/?api\/homework\/media\/\d+)\)/g,
+    (_, alt, url) => `<img class="md-img" src="${url}" alt="${alt || '图片'}" loading="lazy">`);
   // Images: only the app's own note-image endpoint is allowed.
   s = s.replace(/!\[([^\]]*)\]\((\/?api\/note-images\/\d+)\)/g,
     (_, alt, url) => `<img class="md-img" src="${url}" alt="${alt || '图片'}" loading="lazy">`);
@@ -75,6 +81,7 @@ export function renderMarkdown(text) {
 // Plain-text excerpt for compact lists; image references become "[图]".
 export function markdownExcerpt(text, limit = 180) {
   const plain = String(text || '')
+    .replace(/!(audio|video)\[([^\]]*)\]\([^)]*\)/g, '[$1]')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '[图]')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/[#>*`_~]/g, ' ')

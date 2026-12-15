@@ -348,6 +348,51 @@ body.dict-open .toc .tip{display:none}
 .md-body .md-pre code{background:none;padding:0}
 @media(max-width:820px){.sum-grid{grid-template-columns:1fr}}
 
+/* ---------- homework: markdown editor + live preview ---------- */
+.hw-toolbar,.hw-editor-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.hw-toolbar .spacer,.hw-editor-bar .spacer{flex:1}
+.hw-hint{font-size:12px;color:var(--muted)}
+.hw-upload-label,.hw-media-label{cursor:pointer}
+.hw-name-input{
+  flex:1;min-width:160px;font-size:14px;font-weight:600;color:var(--blue-dark);
+  border:1px solid var(--line);border-radius:6px;padding:6px 9px;background:var(--surface);
+}
+.hw-save{font-size:11px;color:var(--faint);white-space:nowrap}
+.hw-save.saving{color:var(--muted)}
+.hw-save.pending{color:var(--amber)}
+.hw-save.ok{color:var(--green,#2e7d32)}
+.hw-save.bad{color:var(--red,#c62828)}
+.hw-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.hw-pane{min-width:0}
+.hw-pane-label{
+  font-size:11px;color:var(--faint);border-bottom:1px dashed var(--line);
+  padding-bottom:5px;margin-bottom:7px;letter-spacing:.3px;
+}
+.hw-source{
+  width:100%;min-height:520px;border:1px solid var(--line);border-radius:6px;
+  padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  font-size:12.5px;line-height:1.7;resize:vertical;background:var(--surface);color:var(--ink);
+  tab-size:2;
+}
+.hw-preview{
+  border:1px solid var(--line);border-radius:6px;background:var(--page);
+  padding:10px 12px;min-height:520px;max-height:78vh;overflow:auto;
+}
+.hw-preview .md-media{display:block;max-width:100%;max-height:420px;margin:8px 0;border-radius:6px}
+.hw-preview .md-img{max-height:420px}
+.hw-docs-head{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.hw-docs-head h2{font-size:14px;color:var(--blue-dark);margin:0}
+.hw-docs-head span{font-size:11px;color:var(--faint)}
+.hw-doc-row{
+  display:flex;align-items:center;gap:10px;padding:9px 4px;
+  border-bottom:1px solid var(--line);font-size:13px;
+}
+.hw-doc-row:last-child{border-bottom:0}
+.hw-doc-row a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hw-doc-row span{font-size:11px;color:var(--faint);white-space:nowrap}
+.hw-doc-empty{padding:18px;font-size:12px;color:var(--faint)}
+@media(max-width:900px){.hw-grid{grid-template-columns:1fr}.hw-source,.hw-preview{min-height:340px}}
+
 /* ---------- notes page: summary section vs selection notes ---------- */
 .notes-section{margin-bottom:20px}
 .notes-section-title{

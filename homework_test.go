@@ -1,0 +1,133 @@
+package main
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// Homework keeps the .md text in SQLite and media bytes on disk. This test
+// walks create -> save -> list -> media upload -> serve -> delete so the two
+// storage halves stay in step.
+func TestHomeworkRoutes(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "homework-media")
+	t.Setenv("HOMEWORK_MEDIA_DIR", dir)
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "hw.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec(schemaSQL); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	registerHomeworkRoutes(mux, db)
+
+	// Create a document with a bit of markdown.
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/api/homework",
+		strings.NewReader(`{"name":"Leçon 1","markdown":"# Bonjour\n\nTexte."}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(rr, req)
+	if rr.Code != 201 {
+		t.Fatalf("create: %d %s", rr.Code, rr.Body.String())
+	}
+	var created struct {
+		ID int64 `json:"id"`
+	}
+	if err = json.Unmarshal(rr.Body.Bytes(), &created); err != nil || created.ID == 0 {
+		t.Fatalf("create response: %s %v", rr.Body.String(), err)
+	}
+	id := strconv.FormatInt(created.ID, 10)
+
+	// Read it back.
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest("GET", "/api/homework/"+id, nil))
+	var doc struct {
+		Name     string `json:"name"`
+		Markdown string `json:"markdown"`
+	}
+	if rr.Code != 200 || json.Unmarshal(rr.Body.Bytes(), &doc) != nil || doc.Markdown != "# Bonjour\n\nTexte." {
+		t.Fatalf("read: %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Edit: rename + replace text, then confirm both landed.
+	rr = httptest.NewRecorder()
+	req = httptest.NewRequest("PUT", "/api/homework/"+id,
+		strings.NewReader(`{"name":"Leçon 1 bis","markdown":"## Modifié"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("save: %d %s", rr.Code, rr.Body.String())
+	}
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest("GET", "/api/homework/list", nil))
+	if rr.Code != 200 || !bytes.Contains(rr.Body.Bytes(), []byte("Leçon 1 bis")) {
+		t.Fatalf("list: %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Upload a tiny PNG; the response must carry an insertable markdown ref.
+	png := []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("x", 64))
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	part, err := w.CreateFormFile("file", "photo.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = part.Write(png); err != nil {
+		t.Fatal(err)
+	}
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rr = httptest.NewRecorder()
+	req = httptest.NewRequest("POST", "/api/homework/media", &body)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	mux.ServeHTTP(rr, req)
+	if rr.Code != 201 {
+		t.Fatalf("media upload: %d %s", rr.Code, rr.Body.String())
+	}
+	var up struct {
+		ID       int64  `json:"id"`
+		URL      string `json:"url"`
+		Kind     string `json:"kind"`
+		MIME     string `json:"mime"`
+		Markdown string `json:"markdown"`
+	}
+	if err = json.Unmarshal(rr.Body.Bytes(), &up); err != nil || up.Kind != "image" || up.MIME != "image/png" {
+		t.Fatalf("media response: %s %v", rr.Body.String(), err)
+	}
+	if want := "![图片](" + up.URL + ")"; up.Markdown != want {
+		t.Fatalf("media markdown: got %q want %q", up.Markdown, want)
+	}
+
+	// Served bytes must match what was uploaded, and disk holds the file.
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest("GET", "/"+up.URL, nil))
+	if rr.Code != 200 || !bytes.Equal(rr.Body.Bytes(), png) {
+		t.Fatalf("media serve: %d %q", rr.Code, rr.Body.String())
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("media must live on disk: %v, entries=%d", err, len(entries))
+	}
+
+	// Delete the media row and confirm the file is gone.
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest("DELETE", "/api/homework/media/"+strconv.FormatInt(up.ID, 10), nil))
+	if rr.Code != 200 {
+		t.Fatalf("media delete: %d %s", rr.Code, rr.Body.String())
+	}
+	entries, _ = os.ReadDir(dir)
+	if len(entries) != 0 {
+		t.Fatalf("media file not removed, entries=%d", len(entries))
+	}
+}

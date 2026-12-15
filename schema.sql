@@ -254,4 +254,26 @@ CREATE TABLE IF NOT EXISTS tool_pdf (
 );
 CREATE INDEX IF NOT EXISTS idx_tool_pdf_created ON tool_pdf(created_at DESC);
 
+-- Markdown homework: document text stays in SQLite (small), while uploaded
+-- images/audio/video live under HOMEWORK_MEDIA_DIR so the main db never bloat.
+-- Markdown references media as ![x](api/homework/media/<id>) etc.
+CREATE TABLE IF NOT EXISTS homework_doc (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL,
+  markdown    TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_homework_doc_updated ON homework_doc(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS homework_media (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  original_name TEXT NOT NULL,
+  stored_name   TEXT NOT NULL UNIQUE,
+  mime          TEXT NOT NULL,
+  kind          TEXT NOT NULL,               -- image | audio | video
+  size          INTEGER NOT NULL,
+  created_at    TEXT NOT NULL
+);
+
 INSERT OR IGNORE INTO meta(key, value) VALUES ('answer_import_hint', 'pending');

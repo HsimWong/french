@@ -17,7 +17,7 @@ func TestDictionaryAssetsAreServed(t *testing.T) {
 	defer srv.Close()
 	for _, path := range []string{
 		"/js/app.js", "/js/dictionary.js", "/js/ui-core.js", "/css/style.css",
-		"/js/tools.js", "/js/pdf-lighter.js",
+		"/js/tools.js", "/js/pdf-lighter.js", "/js/homework.js", "/js/markdown.js",
 		"/js/vendor/pdfjs/pdf.min.mjs", "/js/vendor/pdfjs/pdf.worker.min.mjs",
 		"/js/vendor/pdf-lib/pdf-lib.min.js",
 	} {

@@ -45,6 +45,9 @@ data/tool-pdfs/
 audio/
 data/speaking-videos/
 
+# 作业页面上传的图片 / 音频 / 视频（本地留存，不入库）
+data/homework-media/
+
 # ---- 本机辅助物（2026-11-24）----
 # 终稿网页的早期本机预览版：已被 speaking 页面内的播放器取代，仅本机留档
 scripts-site/
