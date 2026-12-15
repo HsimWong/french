@@ -67,7 +67,7 @@ async function renderIndex(app) {
       </label>
       <button type="button" class="btn btn-sm" id="hw-new">新建空白作业</button>
       <span class="spacer"></span>
-      <span class="hw-hint">正文用 ![图片](链接) 插图，音频 / 视频用工具栏按钮插入</span>
+      <span class="hw-hint">编辑时可直接 Ctrl+V 粘贴图片；音频 / 视频用工具栏按钮插入</span>
     </div>
     <section class="card hw-docs" id="hw-docs">
       <div class="hw-docs-head"><h2>我的作业</h2><span>保存在服务器，随时继续编辑</span></div>
@@ -151,7 +151,7 @@ async function renderEditor(app, id) {
       <div class="hw-pane">
         <div class="hw-pane-label">Markdown 源码</div>
         <textarea id="hw-source" class="hw-source" spellcheck="false"
-          placeholder="# 标题&#10;&#10;正文… 用工具栏插入图片 / 音频 / 视频">${esc(doc.markdown)}</textarea>
+          placeholder="# 标题&#10;&#10;正文… 可直接 Ctrl+V 粘贴图片，或用工具栏插入图片 / 音频 / 视频">${esc(doc.markdown)}</textarea>
       </div>
       <div class="hw-pane">
         <div class="hw-pane-label">实时预览</div>
@@ -178,28 +178,52 @@ async function renderEditor(app, id) {
   nameInput.addEventListener('input', markDirty);
   window.addEventListener('beforeunload', () => { if (active?.dirty) { flushHomeworkDoc(); } });
 
+  // Shared by the toolbar buttons and Ctrl+V paste. The backend sniffs the
+  // bytes, so a pasted image (usually "image.png" with no real filename) is
+  // still recognised correctly.
+  async function uploadMedia(file, expectedKind) {
+    if (!file) return;
+    const form = new FormData();
+    form.append('file', file, file.name || 'pasted.png');
+    try {
+      toast('正在上传…');
+      const r = await api('api/homework/media', { method: 'POST', body: form });
+      if (expectedKind && r.kind !== expectedKind) toast(`已按文件内容识别为${r.kind === 'image' ? '图片' : r.kind === 'audio' ? '音频' : '视频'}`);
+      const start = source.selectionStart ?? source.value.length;
+      const end = source.selectionEnd ?? start;
+      const snippet = r.markdown;
+      source.value = source.value.slice(0, start) + snippet + source.value.slice(end);
+      source.setSelectionRange(start + snippet.length, start + snippet.length);
+      source.focus();
+      draw();
+      markDirty();
+    } catch (err) { toast('上传失败：' + err.message); }
+  }
+
   app.querySelectorAll('[data-hw-media]').forEach(input => {
     input.addEventListener('change', async e => {
       const file = e.target.files?.[0];
       const kind = input.dataset.hwMedia;
       e.target.value = '';
-      if (!file) return;
-      const form = new FormData();
-      form.append('file', file);
-      try {
-        toast('正在上传…');
-        const r = await api('api/homework/media', { method: 'POST', body: form });
-        if (r.kind !== kind) toast(`已按文件内容识别为${r.kind === 'image' ? '图片' : r.kind === 'audio' ? '音频' : '视频'}`);
-        const start = source.selectionStart ?? source.value.length;
-        const end = source.selectionEnd ?? start;
-        const snippet = r.markdown;
-        source.value = source.value.slice(0, start) + snippet + source.value.slice(end);
-        source.setSelectionRange(start + snippet.length, start + snippet.length);
-        source.focus();
-        draw();
-        markDirty();
-      } catch (err) { toast('上传失败：' + err.message); }
+      await uploadMedia(file, kind);
     });
+  });
+
+  // Paste an image straight from the clipboard; plain-text paste keeps the
+  // browser default so normal editing is unaffected.
+  source.addEventListener('paste', e => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    let file = null;
+    for (const item of items) {
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        file = item.getAsFile();
+        break;
+      }
+    }
+    if (!file) return;
+    e.preventDefault();
+    uploadMedia(file, 'image');
   });
 
   app.querySelector('#hw-download').addEventListener('click', () => {
