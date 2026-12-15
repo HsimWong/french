@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,6 +17,8 @@ import (
 // The PDF tool only stores bytes and JSON; this smoke test keeps upload,
 // retrieval and overlay round trips honest without needing a real PDF parser.
 func TestToolPDFRoutes(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "pdfs")
+	t.Setenv("TOOL_PDF_DIR", dir)
 	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "tools.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +61,10 @@ func TestToolPDFRoutes(t *testing.T) {
 	mux.ServeHTTP(rr, httptest.NewRequest("GET", "/api/tools/pdf/"+strconv.FormatInt(up.ID, 10), nil))
 	if rr.Code != 200 || !bytes.Equal(rr.Body.Bytes(), pdf) {
 		t.Fatalf("download: %d %q", rr.Code, rr.Body.String())
+	}
+	stored, err := os.ReadFile(filepath.Join(dir, strconv.FormatInt(up.ID, 10)+".pdf"))
+	if err != nil || !bytes.Equal(stored, pdf) {
+		t.Fatalf("PDF must live on disk: %v", err)
 	}
 
 	payload := `{"overlays":[{"id":"a1","page":2,"type":"highlight","x":0.1,"y":0.2,"w":0.3,"h":0.05,"color":"#ffe08a","text":""},{"id":"a2","page":2,"type":"cover","x":0.4,"y":0.2,"w":0.2,"h":0.04,"color":"#ffffff","text":"corrigé"}]}`

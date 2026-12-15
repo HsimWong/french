@@ -805,6 +805,23 @@ textarea.blank.essay:focus{background:#E6F1FB}
 .pdf-preview{position:absolute;pointer-events:none;border:1px dashed var(--blue);background:rgba(24,95,165,.12)}
 .pdf-preview.preview-cover{background:rgba(255,255,255,.85);border-color:var(--amber)}
 .pdf-preview.preview-note{background:rgba(178,106,8,.15);border-color:var(--amber)}
+.pdf-workspace{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:14px;align-items:start}
+.pdf-notes-panel{position:sticky;top:70px;max-height:calc(100vh - 84px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+.pdf-notes-head{font-size:13px;font-weight:600;color:var(--blue-dark);margin-bottom:8px}
+.pdf-notes-head span{color:var(--muted);font-weight:400}
+.pdf-note-item{border-top:1px solid var(--line);padding:9px 0}
+.pdf-note-meta{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-bottom:5px}
+.pdf-note-item textarea{width:100%;box-sizing:border-box;font-size:12px;line-height:1.5;padding:6px 8px;border:1px solid var(--line);border-radius:6px;resize:vertical;background:var(--bg);color:var(--ink)}
+.pdf-note-empty{font-size:12px;color:var(--faint);line-height:1.6}
+.pdf-cover-text{outline:none;display:block;min-height:1em}
+.pdf-cover-text:focus{background:#fffbe6;box-shadow:0 0 0 1px var(--amber)}
+@keyframes pdf-flash{0%,100%{box-shadow:none}35%,70%{box-shadow:0 0 0 4px rgba(178,106,8,.55)}}
+.pdf-mark.pdf-flash{animation:pdf-flash 1.4s ease}
+
+@media(max-width:1100px){
+  .pdf-workspace{grid-template-columns:1fr}
+  .pdf-notes-panel{position:static;max-height:none}
+}
 
 @media(max-width:860px){
   .topbar{flex-wrap:wrap;height:auto;padding:10px 16px;gap:10px}

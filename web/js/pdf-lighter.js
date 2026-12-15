@@ -1,6 +1,7 @@
 // PDF lighter: upload a PDF, drag over a page to highlight, annotate or cover
-// text. Overlays are stored as normalised coordinates so they survive zoom and
-// window resizes. pdf.js is vendored locally, no CDN at runtime.
+// text. Notes live in the same note table as book notes, so 笔记汇总 indexes
+// them; annotation text is drawn into the downloaded PDF. pdf.js and pdf-lib
+// are vendored locally — no CDN at runtime.
 import { api, esc, pageHead, toast } from './ui-core.js';
 
 const COLORS = ['#ffe08a', '#a8e6cf', '#ffb3ba', '#b3d4ff'];
@@ -12,6 +13,7 @@ const MODES = [
 ];
 
 let libPromise = null;
+let pdfLibPromise = null;
 let state = null;
 const boundApps = new WeakSet();
 
@@ -23,6 +25,20 @@ function pdfjs() {
     });
   }
   return libPromise;
+}
+
+function pdfLib() {
+  if (!pdfLibPromise) {
+    pdfLibPromise = new Promise((resolve, reject) => {
+      if (window.PDFLib) return resolve(window.PDFLib);
+      const s = document.createElement('script');
+      s.src = new URL('./vendor/pdf-lib/pdf-lib.min.js', import.meta.url).href;
+      s.onload = () => window.PDFLib ? resolve(window.PDFLib) : reject(new Error('pdf-lib 加载失败'));
+      s.onerror = () => reject(new Error('pdf-lib 加载失败'));
+      document.head.appendChild(s);
+    });
+  }
+  return pdfLibPromise;
 }
 
 function uid() {
@@ -60,6 +76,7 @@ function toolbarHTML(s) {
     <button type="button" class="btn btn-sm" data-pdf-action="zoom-out" aria-label="缩小">−</button>
     <span class="pdf-zoom" id="pdf-zoom">${Math.round(s.scale * 100)}%</span>
     <button type="button" class="btn btn-sm" data-pdf-action="zoom-in" aria-label="放大">＋</button>
+    <button type="button" class="btn btn-sm" data-pdf-action="download">下载标注版</button>
     <span class="pdf-save-state" id="pdf-save-state">已保存</span>
     <button type="button" class="btn btn-sm" data-pdf-action="change">更换 PDF</button>
   </div>`;
@@ -68,7 +85,7 @@ function toolbarHTML(s) {
 function uploadHTML(list) {
   return `<section class="card pdf-upload" id="pdf-drop">
     <div class="pdf-upload-icon">PDF</div>
-    <div><strong>选择或拖入一个 PDF</strong><div class="pdf-upload-hint">保存在本站数据库中，最大 25 MB；高亮、批注和覆盖文字会自动保存。</div></div>
+    <div><strong>选择或拖入一个 PDF</strong><div class="pdf-upload-hint">保存在服务器磁盘（TOOL_PDF_DIR），单个最大 500 MB；也可以直接把 PDF 放进该目录，刷新后会出现在列表里。</div></div>
     <button type="button" class="btn btn-primary" data-pdf-action="choose">选择文件</button>
   </section>
   ${list.length ? `<div class="section-label">最近文档</div>
@@ -76,6 +93,21 @@ function uploadHTML(list) {
       <span class="pdf-recent-name">${esc(d.name)}</span>
       <span class="pdf-recent-meta">${humanSize(d.size)} · ${when(d.created_at)}</span>
     </a>`).join('')}</div>` : ''}`;
+}
+
+function notesPanelHTML(s) {
+  const notes = (s.overlays || []).filter(o => o.type === 'note' && o.note_id);
+  return `<aside class="pdf-notes-panel">
+    <div class="pdf-notes-head">笔记 <span>${notes.length}</span></div>
+    <div id="pdf-notes-list">${notes.length ? notes.map(o => `
+      <div class="pdf-note-item" data-note-overlay="${esc(o.id)}">
+        <div class="pdf-note-meta">第 ${o.page} 页
+          <button type="button" class="btn btn-sm" data-pdf-note-jump="${esc(o.id)}">定位</button>
+          <button type="button" class="btn btn-sm btn-danger" data-pdf-note-del="${o.note_id}">删除</button>
+        </div>
+        <textarea rows="3" data-pdf-note-text="${o.note_id}" placeholder="写点笔记…">${esc(o.text || '')}</textarea>
+      </div>`).join('') : '<div class="pdf-note-empty">用“批注”工具框选页面，文字会显示在这里，并进入笔记汇总。</div>'}</div>
+  </aside>`;
 }
 
 function setSaveState(app, text, kind = '') {
@@ -129,6 +161,33 @@ async function upload(app, file) {
   }
 }
 
+async function createNoteRecord(o) {
+  const r = await api('api/notes', {
+    method: 'POST',
+    body: JSON.stringify({
+      pdf_id: Number(state.doc.id), pdf_page: o.page, pdf_overlay_id: o.id,
+      quote: `PDF 第 ${o.page} 页`, text: o.text || '',
+    }),
+  });
+  return r.id;
+}
+
+async function saveNoteText(noteID, text) {
+  const o = state.overlays.find(x => x.note_id === Number(noteID));
+  if (o) o.text = text;
+  const n = state.notes.find(x => x.id === Number(noteID));
+  if (n) n.text = text;
+  try {
+    await api(`api/notes/${noteID}`, { method: 'PUT', body: JSON.stringify({ text }) });
+  } catch (err) {
+    toast('笔记保存失败：' + err.message);
+  }
+}
+
+function noteTimers() {
+  return state.noteSaveTimers || (state.noteSaveTimers = new Map());
+}
+
 async function loadDocument(app) {
   const s = state;
   const setStatus = (text, kind = '') => {
@@ -143,13 +202,43 @@ async function loadDocument(app) {
     if (!res.ok) throw new Error('PDF 读取失败');
     const buf = await res.arrayBuffer();
     s.pdf = await lib.getDocument({ data: new Uint8Array(buf) }).promise;
-    const saved = await api(`api/tools/pdf/${s.doc.id}/overlays`);
+    const [saved, noteData] = await Promise.all([
+      api(`api/tools/pdf/${s.doc.id}/overlays`),
+      api(`api/notes?pdf_id=${s.doc.id}`),
+    ]);
     s.overlays = Array.isArray(saved.overlays) ? saved.overlays : [];
+    s.notes = Array.isArray(noteData.notes) ? noteData.notes : [];
+    const byOverlay = new Map(s.notes.map(n => [n.pdf_overlay_id, n]));
+    for (const o of s.overlays) {
+      const n = o.type === 'note' ? byOverlay.get(o.id) : null;
+      if (n) { o.note_id = n.id; o.text = n.text; }
+    }
+    // Older note overlays had no note row: migrate them once into 笔记汇总.
+    for (const o of s.overlays.filter(x => x.type === 'note' && !x.note_id)) {
+      try {
+        o.note_id = await createNoteRecord(o);
+        s.notes.push({ id: o.note_id, text: o.text, pdf_overlay_id: o.id, pdf_page: o.page });
+      } catch (_) { /* leave the marker visible even if indexing failed */ }
+    }
     setStatus('');
     buildPages(app);
+    renderNotesPanel(app);
+    if (s.focusNote) {
+      const o = s.overlays.find(x => x.id === s.focusNote);
+      if (o) { focusOverlay(app, o); s.focusNote = null; }
+    }
   } catch (err) {
     setStatus('加载失败：' + err.message, 'bad');
   }
+}
+
+function renderNotesPanel(app) {
+  if (!state?.pdf) return;
+  const old = app.querySelector('.pdf-notes-panel');
+  if (!old) return;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = notesPanelHTML(state);
+  old.replaceWith(wrap.firstElementChild);
 }
 
 function markHTML(o, pageWidth) {
@@ -166,7 +255,8 @@ function markHTML(o, pageWidth) {
   }
   if (o.type === 'cover') {
     return `<div class="pdf-mark pdf-cover" data-mark="${id}"
-      style="${pos}${size}font-size:${font}px">${esc(o.text || '')}${tools}</div>`;
+      style="${pos}${size}font-size:${font}px"><span class="pdf-cover-text" contenteditable="true" spellcheck="false"
+      data-cover-text="${id}" title="直接点击修改文字">${esc(o.text || '')}</span>${tools}</div>`;
   }
   return `<div class="pdf-mark pdf-note" data-mark="${id}"
     style="${pos}max-width:${Math.max(180, Math.round(pageWidth * 0.3))}px;font-size:${Math.max(11, font - 1)}px;border-color:${o.color}">
@@ -187,22 +277,29 @@ function paintMarks(app) {
 
 async function renderPage(app, el, num) {
   const s = state;
-  const page = await s.pdf.getPage(num);
-  const base = page.getViewport({ scale: 1 });
-  const surface = el.querySelector('.pdf-surface');
-  surface.style.aspectRatio = `${base.width} / ${base.height}`;
-  const viewport = page.getViewport({ scale: s.scale });
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const canvas = el.querySelector('canvas');
-  canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
-  canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
-  canvas.style.width = `${viewport.width}px`;
-  canvas.style.height = `${viewport.height}px`;
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  await page.render({ canvasContext: ctx, viewport }).promise;
-  el.classList.add('rendered');
-  paintMarks(app);
+  const prev = s.pageTasks?.get(num) || Promise.resolve();
+  const task = prev.catch(() => {}).then(async () => {
+    if (state !== s || !s.pdf) return;
+    const page = await s.pdf.getPage(num);
+    const base = page.getViewport({ scale: 1 });
+    const surface = el.querySelector('.pdf-surface');
+    surface.style.aspectRatio = `${base.width} / ${base.height}`;
+    const viewport = page.getViewport({ scale: s.scale });
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const canvas = el.querySelector('canvas');
+    canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
+    canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
+    canvas.style.width = `${viewport.width}px`;
+    canvas.style.height = `${viewport.height}px`;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    el.classList.add('rendered');
+    paintMarks(app);
+  });
+  if (!s.pageTasks) s.pageTasks = new Map();
+  s.pageTasks.set(num, task);
+  return task;
 }
 
 function buildPages(app) {
@@ -229,6 +326,20 @@ function buildPages(app) {
     s.observer.observe(el);
   }
   paintMarks(app);
+}
+
+function focusOverlay(app, o) {
+  if (!o) return;
+  const el = [...app.querySelectorAll('.pdf-page')].find(x => Number(x.dataset.page) === o.page);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center' });
+  const mark = [...el.querySelectorAll('[data-mark]')].find(x => x.dataset.mark === o.id);
+  if (mark) {
+    mark.classList.remove('pdf-flash');
+    void mark.offsetWidth;
+    mark.classList.add('pdf-flash');
+    setTimeout(() => mark.classList.remove('pdf-flash'), 1400);
+  }
 }
 
 function bindSurface(app, el, pageNo) {
@@ -264,7 +375,7 @@ function bindSurface(app, el, pageNo) {
     preview.style.left = `${r.x}px`; preview.style.top = `${r.y}px`;
     preview.style.width = `${r.w}px`; preview.style.height = `${r.h}px`;
   });
-  overlay.addEventListener('pointerup', e => {
+  overlay.addEventListener('pointerup', async e => {
     if (!start || !preview) return;
     const s = state;
     const base = box(start, point(e));
@@ -279,20 +390,18 @@ function bindSurface(app, el, pageNo) {
       x: Math.min(0.995, base.x / r.width), y: Math.min(0.995, base.y / r.height),
       w: Math.min(1 - base.x / r.width, Math.max(0.012, base.w / r.width)),
       h: Math.min(1 - base.y / r.height, Math.max(0.012, base.h / r.height)),
-      color: s.color, text: '',
+      color: s.color, text: '', note_id: 0,
     };
-    if (s.mode === 'note') {
-      const text = prompt('批注内容：');
-      if (!text) return;
-      o.text = text.trim();
-      o.w = 0; o.h = 0;
-    } else if (s.mode === 'cover') {
-      const text = prompt('覆盖文字（留空则仅遮盖原字符）：');
-      if (text === null) return;
-      o.text = text.trim();
-      o.color = '#ffffff';
-    }
     s.overlays.push(o);
+    if (s.mode === 'note') {
+      try {
+        o.note_id = await createNoteRecord(o);
+        s.notes.push({ id: o.note_id, text: '', pdf_overlay_id: o.id, pdf_page: o.page });
+      } catch (err) { toast('笔记索引失败：' + err.message); }
+      renderNotesPanel(app);
+      const input = app.querySelector(`[data-pdf-note-text="${o.note_id}"]`);
+      if (input) input.focus();
+    }
     paintMarks(app);
     scheduleSave(app);
   });
@@ -321,16 +430,48 @@ function bindApp(app) {
       app.querySelectorAll('[data-pdf-color]').forEach(b => b.classList.toggle('on', b === color));
       return;
     }
+    const jump = e.target.closest('[data-pdf-note-jump]');
+    if (jump) {
+      const o = s.overlays.find(x => x.id === jump.dataset.pdfNoteJump);
+      if (o) focusOverlay(app, o);
+      return;
+    }
+    const noteDel = e.target.closest('[data-pdf-note-del]');
+    if (noteDel) {
+      const id = Number(noteDel.dataset.pdfNoteDel);
+      try {
+        await api(`api/notes/${id}`, { method: 'DELETE' });
+        s.overlays = s.overlays.filter(x => x.note_id !== id);
+        s.notes = s.notes.filter(x => x.id !== id);
+        paintMarks(app);
+        renderNotesPanel(app);
+        scheduleSave(app);
+      } catch (err) { toast('删除笔记失败：' + err.message); }
+      return;
+    }
     const del = e.target.closest('[data-mark-del]');
     if (del) {
-      s.overlays = s.overlays.filter(o => o.id !== del.dataset.markDel);
+      const o = s.overlays.find(x => x.id === del.dataset.markDel);
+      if (o?.note_id) {
+        try { await api(`api/notes/${o.note_id}`, { method: 'DELETE' }); } catch (_) { /* marker still goes */ }
+        s.notes = s.notes.filter(x => x.id !== o.note_id);
+      }
+      s.overlays = s.overlays.filter(x => x.id !== del.dataset.markDel);
       paintMarks(app);
+      renderNotesPanel(app);
       scheduleSave(app);
       return;
     }
     const edit = e.target.closest('[data-mark-edit]');
     if (edit) {
       const o = s.overlays.find(x => x.id === edit.dataset.markEdit);
+      if (o?.type === 'note' || o?.type === 'cover') {
+        const input = o.type === 'cover'
+          ? app.querySelector(`[data-cover-text="${o.id}"]`)
+          : app.querySelector(`[data-pdf-note-text="${o.note_id}"]`);
+        if (input) { input.focus(); input.scrollIntoView({ block: 'nearest' }); }
+        return;
+      }
       if (!o) return;
       const text = prompt('修改内容：', o.text || '');
       if (text === null) return;
@@ -341,31 +482,203 @@ function bindApp(app) {
     }
     const action = e.target.closest('[data-pdf-action]')?.dataset.pdfAction;
     if (action === 'zoom-in' || action === 'zoom-out') {
-      s.scale = Math.max(0.7, Math.min(2.2, Math.round((s.scale + (action === 'zoom-in' ? 0.15 : -0.15)) * 100) / 100));
-      const label = app.querySelector('#pdf-zoom');
-      if (label) label.textContent = `${Math.round(s.scale * 100)}%`;
-      if (s.pdf) buildPages(app);
+      await changeZoom(app, action === 'zoom-in' ? 0.15 : -0.15);
+      return;
+    }
+    if (action === 'download') {
+      await downloadAnnotated(app);
       return;
     }
     if (action === 'choose' || action === 'change') {
       app.querySelector('#pdf-file')?.click();
     }
   });
+  app.addEventListener('input', e => {
+    const s = state;
+    if (!s) return;
+    const cover = e.target.closest('[data-cover-text]');
+    if (cover) {
+      const o = s.overlays.find(x => x.id === cover.dataset.coverText);
+      if (o) { o.text = cover.textContent.replace(/\n/g, ' ').slice(0, 4000); scheduleSave(app); }
+      return;
+    }
+    const note = e.target.closest('[data-pdf-note-text]');
+    if (note) {
+      const id = note.dataset.pdfNoteText;
+      const text = note.value.slice(0, 4000);
+      const timers = noteTimers();
+      clearTimeout(timers.get(id));
+      timers.set(id, setTimeout(() => saveNoteText(id, text), 600));
+    }
+  });
+}
+
+async function changeZoom(app, delta) {
+  const s = state;
+  if (!s?.pdf) return;
+  const host = app.querySelector('#pdf-pages');
+  // Anchor to the page at the top of the viewport so zoom never jumps to
+  // the last page when all page divs used to be rebuilt.
+  let anchor = null;
+  const top = (host?.getBoundingClientRect().top || 0);
+  for (const el of app.querySelectorAll('.pdf-page')) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom <= top + 4) continue;
+    anchor = { num: Number(el.dataset.page), ratio: Math.max(0, Math.min(1, (top + 4 - r.top) / Math.max(1, r.height))) };
+    break;
+  }
+  const next = Math.max(0.7, Math.min(2.2, Math.round((s.scale + delta) * 100) / 100));
+  if (next === s.scale) return;
+  s.scale = next;
+  const label = app.querySelector('#pdf-zoom');
+  if (label) label.textContent = `${Math.round(s.scale * 100)}%`;
+  const tasks = [];
+  for (const el of app.querySelectorAll('.pdf-page.rendered')) {
+    tasks.push(renderPage(app, el, Number(el.dataset.page)));
+  }
+  await Promise.allSettled(tasks);
+  if (anchor) {
+    const el = [...app.querySelectorAll('.pdf-page')].find(x => Number(x.dataset.page) === anchor.num);
+    if (el) {
+      const r = el.getBoundingClientRect();
+      window.scrollBy(0, r.top + r.height * anchor.ratio - top - 4);
+    }
+  }
+  paintMarks(app);
+}
+
+function wrapText(ctx, text, maxWidth) {
+  const lines = [];
+  let line = '';
+  for (const ch of (text || '')) {
+    if (ch === '\n') { lines.push(line); line = ''; continue; }
+    if (ctx.measureText(line + ch).width > maxWidth && line) { lines.push(line); line = ch; }
+    else line += ch;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+async function downloadAnnotated(app) {
+  const s = state;
+  if (!s?.pdf) return;
+  const status = app.querySelector('#pdf-status');
+  const say = (t, kind = '') => { if (status) { status.textContent = t; status.className = 'pdf-status ' + kind; } };
+  try {
+    say('正在生成带标注的 PDF…');
+    await saveOverlays(app);
+    const [PDFLib, res] = await Promise.all([pdfLib(), fetch(s.doc.url)]);
+    const pdfBytes = await res.arrayBuffer();
+    const src = await PDFLib.PDFDocument.load(pdfBytes);
+    const out = await PDFLib.PDFDocument.create();
+    const scale = 1.6;
+    const lib = await pdfjs();
+    const raw = await fetch(s.doc.url).then(r => r.arrayBuffer());
+    const renderDoc = await lib.getDocument({ data: new Uint8Array(raw) }).promise;
+    const notePages = s.overlays.filter(o => o.type === 'note' && o.note_id);
+    for (let num = 1; num <= src.getPageCount(); num++) {
+      say(`正在生成第 ${num} / ${src.getPageCount()} 页…`);
+      const page = await renderDoc.getPage(num);
+      const vp = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
+      const ctx = canvas.getContext('2d');
+      ctx.scale(1, 1);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const o of s.overlays.filter(x => x.page === num)) {
+        const x = o.x * vp.width, y = o.y * vp.height;
+        const w = o.w * vp.width, h = o.h * vp.height;
+        if (o.type === 'highlight') {
+          ctx.save();
+          ctx.globalAlpha = 0.38;
+          ctx.fillStyle = /^#[0-9a-fA-F]{6}$/.test(o.color) ? o.color : '#ffe08a';
+          ctx.fillRect(x, y, w, h);
+          ctx.restore();
+        } else if (o.type === 'cover') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(x, y, w, h);
+          ctx.strokeStyle = '#888888';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+          ctx.fillStyle = '#111111';
+          ctx.font = `${Math.max(10, Math.min(22, Math.round(vp.width * 0.018)))}px sans-serif`;
+          ctx.textBaseline = 'middle';
+          const lines = wrapText(ctx, o.text || '', Math.max(1, w - 6));
+          lines.forEach((line, i) => ctx.fillText(line, x + 3, y + h / 2 + (i - (lines.length - 1) / 2) * 14));
+        } else if (o.type === 'note') {
+          const noteW = Math.max(150, Math.min(vp.width * 0.34, 340));
+          ctx.fillStyle = '#fff3c4';
+          ctx.fillRect(x, y, noteW, 22);
+          ctx.strokeStyle = '#b26a08';
+          ctx.strokeRect(x + 0.5, y + 0.5, noteW - 1, 21);
+          ctx.fillStyle = '#4a3b13';
+          ctx.font = '12px sans-serif';
+          ctx.textBaseline = 'middle';
+          const text = String(o.text || '').replace(/\s+/g, ' ').slice(0, 80);
+          ctx.fillText(text, x + 5, y + 11, noteW - 10);
+        }
+      }
+      const png = canvas.toDataURL('image/png').split(',')[1];
+      const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+      const img = await out.embedPng(bytes);
+      const p = out.addPage([src.getPage(num).getWidth(), src.getPage(num).getHeight()]);
+      p.drawImage(img, { x: 0, y: 0, width: p.getWidth(), height: p.getHeight() });
+    }
+    // Notes that were edited in 笔记汇总 are already synced into overlays by
+    // the backend, so the marks above carry the latest text.
+    if (notePages.length) {
+      const c = document.createElement('canvas');
+      c.width = 1200; c.height = 1697;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = '#111111'; ctx.font = 'bold 34px sans-serif';
+      ctx.fillText('PDF 批注', 70, 90);
+      ctx.font = '20px sans-serif';
+      notePages.forEach((o, i) => {
+        const y = 150 + i * 90;
+        if (y > c.height - 90) return;
+        ctx.fillStyle = '#666666';
+        ctx.fillText(`第 ${o.page} 页`, 70, y);
+        ctx.fillStyle = '#111111';
+        ctx.fillText(String(o.text || '').slice(0, 90), 220, y);
+      });
+      const png = c.toDataURL('image/png').split(',')[1];
+      const bytes = Uint8Array.from(atob(png), c2 => c2.charCodeAt(0));
+      const img = await out.embedPng(bytes);
+      const p = out.addPage([595, 842]);
+      p.drawImage(img, { x: 0, y: 0, width: 595, height: 842 });
+    }
+    const blob = new Blob([await out.save()], { type: 'application/pdf' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (s.doc.name || 'document').replace(/\.pdf$/i, '') + '-标注.pdf';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    say('');
+    toast('带标注的 PDF 已下载');
+  } catch (err) {
+    say('导出失败：' + err.message, 'bad');
+    toast('导出失败：' + err.message);
+  }
 }
 
 export async function flushPDFOverlays(app) {
   if (state?.doc && state.dirty) await saveOverlays(app);
 }
 
-export async function renderPDFLighter(app, docId) {
+export async function renderPDFLighter(app, docId, focusNote = null) {
   const same = state && String(state.docId || '') === String(docId || '');
   if (!same) {
     try { if (state?.doc && state.dirty) await saveOverlays(app); } catch (_) { /* ignore */ }
     state = {
-      docId: docId || null, doc: null, pdf: null, overlays: [],
+      docId: docId || null, doc: null, pdf: null, overlays: [], notes: [],
       mode: 'browse', color: COLORS[0], scale: 1.25, observer: null,
+      pageTasks: new Map(), noteSaveTimers: new Map(), focusNote,
       dirty: false, saveTimer: 0,
     };
+  } else if (focusNote) {
+    state.focusNote = focusNote;
   }
   bindApp(app);
 
@@ -394,7 +707,7 @@ export async function renderPDFLighter(app, docId) {
     <input type="file" id="pdf-file" accept="application/pdf,.pdf" class="hidden">
     ${toolbarHTML(state)}
     <div id="pdf-status" class="pdf-status"></div>
-    <div id="pdf-pages" class="pdf-pages"></div>`;
+    <div class="pdf-workspace"><div id="pdf-pages" class="pdf-pages"></div>${notesPanelHTML(state)}</div>`;
   bindUpload(app);
   await loadDocument(app);
 }

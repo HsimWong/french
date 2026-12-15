@@ -238,7 +238,7 @@ func registerRoutes(mux *http.ServeMux, db *sql.DB) {
 		brows.Close()
 
 		notes := []map[string]any{}
-		nrows, err := db.Query(`SELECT id, block_id, start_offset, end_offset, quote, text FROM note WHERE chapter_id=? ORDER BY id`, id)
+		nrows, err := db.Query(`SELECT id, block_id, start_offset, end_offset, quote, text FROM note WHERE chapter_id=? AND pdf_id IS NULL ORDER BY id`, id)
 		if err == nil {
 			for nrows.Next() {
 				var nid int
@@ -503,21 +503,29 @@ func registerRoutes(mux *http.ServeMux, db *sql.DB) {
 		chapter := r.URL.Query().Get("chapter_id")
 		courseFilter := r.URL.Query().Get("course_id")
 		query := `SELECT n.id, n.chapter_id, c.title_fr, co.id, co.title_fr, n.block_id,
-			n.exercise_id, n.question_id, n.page_no,
-			n.start_offset, n.end_offset, n.quote, n.text, n.created_at, n.updated_at
-			FROM note n JOIN chapter c ON c.id=n.chapter_id JOIN course co ON co.id=c.course_id WHERE 1=1`
+			n.exercise_id, n.question_id, n.page_no, n.pdf_id, n.pdf_page, n.pdf_overlay_id,
+			n.start_offset, n.end_offset, n.quote, n.text, n.created_at, n.updated_at,
+			COALESCE(p.name, '')
+			FROM note n JOIN chapter c ON c.id=n.chapter_id JOIN course co ON co.id=c.course_id
+			LEFT JOIN tool_pdf p ON p.id=n.pdf_id WHERE 1=1`
 		args := []any{}
+		pdfID := r.URL.Query().Get("pdf_id")
 		if chapter != "" {
-			query += ` AND n.chapter_id=?`
+			query += ` AND n.chapter_id=? AND n.pdf_id IS NULL`
 			args = append(args, chapter)
 		}
-		if courseFilter != "" {
-			query += ` AND c.course_id=?`
+		if pdfID != "" {
+			query += ` AND n.pdf_id=?`
+			args = append(args, pdfID)
+		} else if courseFilter != "" {
+			// PDF notes have no course; keep them visible in the summary even
+			// when a course filter is active.
+			query += ` AND (n.pdf_id IS NOT NULL OR c.course_id=?)`
 			args = append(args, courseFilter)
 		}
 		if q != "" {
-			query += ` AND (n.text LIKE ? OR n.quote LIKE ?)`
-			args = append(args, "%"+q+"%", "%"+q+"%")
+			query += ` AND (n.text LIKE ? OR n.quote LIKE ? OR COALESCE(p.name,'') LIKE ?)`
+			args = append(args, "%"+q+"%", "%"+q+"%", "%"+q+"%")
 		}
 		query += ` ORDER BY n.id DESC`
 		rows, err := db.Query(query, args...)
@@ -529,18 +537,24 @@ func registerRoutes(mux *http.ServeMux, db *sql.DB) {
 		out := []map[string]any{}
 		for rows.Next() {
 			var nid, cid, courseID, start, end int
-			var chapterTitle, courseTitle, quote, text, created, updated string
-			var blockID, exerciseID, questionID, pageNo sql.NullInt64
+			var chapterTitle, courseTitle, quote, text, created, updated, pdfName string
+			var blockID, exerciseID, questionID, pageNo, pdfID, pdfPage sql.NullInt64
+			var overlayID sql.NullString
 			if err = rows.Scan(&nid, &cid, &chapterTitle, &courseID, &courseTitle, &blockID,
-				&exerciseID, &questionID, &pageNo,
-				&start, &end, &quote, &text, &created, &updated); err != nil {
+				&exerciseID, &questionID, &pageNo, &pdfID, &pdfPage, &overlayID,
+				&start, &end, &quote, &text, &created, &updated, &pdfName); err != nil {
 				continue
 			}
+			label := chapterTitle
+			if pdfName != "" {
+				label = "PDF · " + pdfName
+			}
 			out = append(out, map[string]any{
-				"id": nid, "chapter_id": cid, "chapter_title": chapterTitle,
+				"id": nid, "chapter_id": cid, "chapter_title": label,
 				"course_id": courseID, "course_title_fr": courseTitle,
 				"block_id": nullInt(blockID), "exercise_id": nullInt(exerciseID),
 				"question_id": nullInt(questionID), "page_no": nullInt(pageNo),
+				"pdf_id": nullInt(pdfID), "pdf_page": nullInt(pdfPage), "pdf_overlay_id": overlayID.String,
 				"start_offset": start, "end_offset": end, "quote": quote, "text": text,
 				"created_at": created, "updated_at": updated,
 			})
@@ -550,15 +564,18 @@ func registerRoutes(mux *http.ServeMux, db *sql.DB) {
 
 	mux.HandleFunc("POST /api/notes", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			ChapterID   int    `json:"chapter_id"`
-			BlockID     *int   `json:"block_id"`
-			ExerciseID  *int   `json:"exercise_id"`
-			QuestionID  *int   `json:"question_id"`
-			PageNo      *int   `json:"page_no"`
-			StartOffset int    `json:"start_offset"`
-			EndOffset   int    `json:"end_offset"`
-			Quote       string `json:"quote"`
-			Text        string `json:"text"`
+			ChapterID    int    `json:"chapter_id"`
+			BlockID      *int   `json:"block_id"`
+			ExerciseID   *int   `json:"exercise_id"`
+			QuestionID   *int   `json:"question_id"`
+			PageNo       *int   `json:"page_no"`
+			PDFID        *int   `json:"pdf_id"`
+			PDFPage      *int   `json:"pdf_page"`
+			PDFOverlayID string `json:"pdf_overlay_id"`
+			StartOffset  int    `json:"start_offset"`
+			EndOffset    int    `json:"end_offset"`
+			Quote        string `json:"quote"`
+			Text         string `json:"text"`
 		}
 		if err := readJSON(r, &body); err != nil {
 			writeErr(w, 400, err.Error())
@@ -567,18 +584,19 @@ func registerRoutes(mux *http.ServeMux, db *sql.DB) {
 		if body.ChapterID == 0 {
 			body.ChapterID = 1
 		}
-		if body.Text == "" {
+		if body.Text == "" && body.PDFID == nil {
 			writeErr(w, 400, "note text is empty")
 			return
 		}
-		if body.EndOffset <= body.StartOffset {
+		if body.PDFID == nil && body.EndOffset <= body.StartOffset {
 			writeErr(w, 400, "invalid selection range")
 			return
 		}
 		now := time.Now().Format(time.RFC3339)
-		res, err := db.Exec(`INSERT INTO note(user_id, chapter_id, block_id, exercise_id, question_id, page_no, start_offset, end_offset, quote, text, created_at, updated_at)
-			VALUES(1,?,?,?,?,?,?,?,?,?,?,?)`, body.ChapterID, body.BlockID, body.ExerciseID,
-			body.QuestionID, body.PageNo, body.StartOffset, body.EndOffset, body.Quote, body.Text, now, now)
+		res, err := db.Exec(`INSERT INTO note(user_id, chapter_id, block_id, exercise_id, question_id, pdf_id, pdf_page, pdf_overlay_id, page_no, start_offset, end_offset, quote, text, created_at, updated_at)
+			VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?,?)`, body.ChapterID, body.BlockID, body.ExerciseID,
+			body.QuestionID, body.PDFID, body.PDFPage, body.PDFOverlayID, body.PageNo,
+			body.StartOffset, body.EndOffset, body.Quote, body.Text, now, now)
 		if err != nil {
 			writeErr(w, 500, err.Error())
 			return
@@ -600,6 +618,10 @@ func registerRoutes(mux *http.ServeMux, db *sql.DB) {
 			writeErr(w, 400, err.Error())
 			return
 		}
+		if err = syncNoteOverlay(db, id, body.Text, false); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
 		if _, err = db.Exec(`UPDATE note SET text=?, updated_at=? WHERE id=?`, body.Text, time.Now().Format(time.RFC3339), id); err != nil {
 			writeErr(w, 500, err.Error())
 			return
@@ -612,6 +634,10 @@ func registerRoutes(mux *http.ServeMux, db *sql.DB) {
 		id, err := pathID(r, "id")
 		if err != nil {
 			writeErr(w, 400, err.Error())
+			return
+		}
+		if err = syncNoteOverlay(db, id, "", true); err != nil {
+			writeErr(w, 500, err.Error())
 			return
 		}
 		if _, err = db.Exec(`DELETE FROM note WHERE id=?`, id); err != nil {

@@ -105,6 +105,9 @@ CREATE TABLE IF NOT EXISTS note (
   block_id     INTEGER REFERENCES content_block(id),
   exercise_id  INTEGER REFERENCES exercise(id),
   question_id  INTEGER REFERENCES question(id),
+  pdf_id       INTEGER REFERENCES tool_pdf(id),
+  pdf_page     INTEGER,
+  pdf_overlay_id TEXT NOT NULL DEFAULT '',
   page_no      INTEGER,
   start_offset INTEGER NOT NULL,
   end_offset   INTEGER NOT NULL,
@@ -244,6 +247,7 @@ CREATE TABLE IF NOT EXISTS tool_pdf (
   name          TEXT NOT NULL,
   size          INTEGER NOT NULL,
   data          BLOB NOT NULL,
+  file_name     TEXT NOT NULL DEFAULT '',
   overlays_json TEXT NOT NULL DEFAULT '[]',
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL

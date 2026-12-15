@@ -1158,31 +1158,37 @@ async function viewNotes() {
     if (!list) return;
     const summaries = sd.summaries || [];
     const notes = d.notes || [];
+    const pdfNotes = notes.filter(n => n.pdf_id);
+    const bookNotes = notes.filter(n => !n.pdf_id);
     const filtered = !!(state.noteQuery || state.noteCourse);
     const summaryBlock = summaries.length
       ? summaries.map(summaryCardHTML).join('')
       : `<div class="card empty">${filtered ? '没有匹配的章节总结' : '还没有章节总结。到章节学习页底部即可撰写。'}</div>`;
-    const noteBlock = notes.length
-      ? notes.map(n => `
-        <div class="note-item" data-note="${n.id}" title="${esc(`${n.course_id === 2 ? '词汇' : '语法'} · ${n.chapter_title}${n.question_id ? ' · 练习' : ` · p. ${n.page_no ?? '—'}`} · ${n.created_at || ''}`)}">
-          <div class="note-row">
-            <span class="note-quote" title="${esc(n.quote)}">${esc(n.quote)}</span>
-            <span class="note-text" id="note-text-${n.id}" title="${esc(n.text)}">${renderNoteText(n.text)}</span>
-            <span class="note-meta">${n.course_id === 2 ? '词汇' : '语法'} · ${esc(n.chapter_title)}${n.question_id ? ' · 练习' : ` · p. ${n.page_no ?? '—'}`} · ${esc((n.created_at || '').slice(5, 16).replace('T', ' '))}</span>
-            <span class="note-actions">
-              <button class="btn btn-sm" title="跳转原文" data-action="note-goto" data-id="${n.id}" data-chapter="${n.chapter_id}" data-stem="${n.question_id ? 1 : 0}">跳转</button>
-              <button class="btn btn-sm" data-action="note-edit" data-id="${n.id}">编辑</button>
-              <button class="btn btn-sm btn-danger" data-action="note-delete" data-id="${n.id}">删除</button>
-            </span>
+    const noteRow = n => `
+      <div class="note-item" data-note="${n.id}" title="${esc(`${n.pdf_id ? 'PDF 批注' : (n.course_id === 2 ? '词汇' : '语法')} · ${n.chapter_title}${n.pdf_id ? ` · ${n.pdf_page ?? '—'} 页` : (n.question_id ? ' · 练习' : ` · p. ${n.page_no ?? '—'}`)} · ${n.created_at || ''}`)}">
+        <div class="note-row">
+          <span class="note-quote" title="${esc(n.quote)}">${esc(n.quote)}</span>
+          <span class="note-text" id="note-text-${n.id}" title="${esc(n.text)}">${renderNoteText(n.text)}</span>
+          <span class="note-meta">${n.pdf_id ? 'PDF 批注' : (n.course_id === 2 ? '词汇' : '语法')} · ${esc(n.chapter_title)}${n.pdf_id ? ` · ${n.pdf_page ?? '—'} 页` : (n.question_id ? ' · 练习' : ` · p. ${n.page_no ?? '—'}`)} · ${esc((n.created_at || '').slice(5, 16).replace('T', ' '))}</span>
+          <span class="note-actions">
+            ${n.pdf_id
+              ? `<button class="btn btn-sm" title="跳转 PDF" data-action="note-goto-pdf" data-id="${n.id}" data-pdf="${n.pdf_id}" data-overlay="${esc(n.pdf_overlay_id)}">跳转</button>`
+              : `<button class="btn btn-sm" title="跳转原文" data-action="note-goto" data-id="${n.id}" data-chapter="${n.chapter_id}" data-stem="${n.question_id ? 1 : 0}">跳转</button>`}
+            <button class="btn btn-sm" data-action="note-edit" data-id="${n.id}">编辑</button>
+            <button class="btn btn-sm btn-danger" data-action="note-delete" data-id="${n.id}">删除</button>
+          </span>
+        </div>
+        <div id="note-edit-${n.id}" class="note-editor hidden">
+          <textarea rows="3" id="note-edit-input-${n.id}">${esc(n.text)}</textarea>
+          <div class="note-editor-actions">
+            <button class="btn btn-primary btn-sm" data-action="note-save" data-id="${n.id}">保存</button>
+            <button class="btn btn-sm" data-action="note-cancel" data-id="${n.id}">取消</button>
           </div>
-          <div id="note-edit-${n.id}" class="note-editor hidden">
-            <textarea rows="3" id="note-edit-input-${n.id}">${esc(n.text)}</textarea>
-            <div class="note-editor-actions">
-              <button class="btn btn-primary btn-sm" data-action="note-save" data-id="${n.id}">保存</button>
-              <button class="btn btn-sm" data-action="note-cancel" data-id="${n.id}">取消</button>
-            </div>
-          </div>
-        </div>`).join('')
+        </div>
+      </div>`;
+    const pdfBlock = pdfNotes.length ? pdfNotes.map(noteRow).join('')
+      : `<div class="card empty">${filtered ? '没有匹配的 PDF 批注' : '还没有 PDF 批注。到小工具合集打开 PDF lighter 添加。'}</div>`;
+    const noteBlock = bookNotes.length ? bookNotes.map(noteRow).join('')
       : `<div class="card empty">${filtered ? '没有匹配的笔记' : '还没有笔记。到章节学习页选中一段文字即可添加。'}</div>`;
     list.innerHTML = `
       <section class="notes-section">
@@ -1190,7 +1196,11 @@ async function viewNotes() {
         ${summaryBlock}
       </section>
       <section class="notes-section">
-        <h2 class="notes-section-title">选中文本笔记<span class="sec-count">${d.total}</span></h2>
+        <h2 class="notes-section-title">PDF 批注<span class="sec-count">${pdfNotes.length}</span></h2>
+        ${pdfBlock}
+      </section>
+      <section class="notes-section">
+        <h2 class="notes-section-title">选中文本笔记<span class="sec-count">${bookNotes.length}</span></h2>
         ${noteBlock}
       </section>`;
     bindSummaryList(list);
@@ -1329,6 +1339,8 @@ app.addEventListener('click', async e => {
         location.hash = btn.dataset.stem === '1'
           ? `#/exercise/${btn.dataset.chapter}?note=${id}`
           : `#/chapter/${btn.dataset.chapter}?note=${id}`;
+      } else if (action === 'note-goto-pdf') {
+        location.hash = `#/tools/pdflighter/${btn.dataset.pdf}?note=${encodeURIComponent(btn.dataset.overlay || '')}`;
       } else if (action === 'note-edit') {
         document.getElementById(`note-text-${id}`).classList.add('hidden');
         document.getElementById(`note-edit-${id}`).classList.remove('hidden');
@@ -1413,7 +1425,7 @@ async function render() {
     else if (path.startsWith('/admin/answers')) await viewAnswerKey(path.split('/')[3] || 1);
     else if (path === '/notes') await viewNotes();
     else if (path.startsWith('/speaking')) await viewSpeaking(app);
-    else if (path.startsWith('/tools')) await toolsRoute(app, path);
+    else if (path.startsWith('/tools')) await toolsRoute(app, path, params);
     else if (path === '/dictionary') await viewDictionary(params);
     else await viewHome();
   } catch (err) {

@@ -8,7 +8,7 @@ const TOOLS = [
     id: 'pdflighter',
     name: 'PDF lighter',
     kicker: 'PDF · 标注',
-    desc: '上传 PDF，在页面上框选高亮、写批注，或用文字覆盖原内容。标注保存在本站，下次打开继续编辑。',
+    desc: '上传 PDF（最大 500 MB），框选高亮、写批注或覆盖文字；批注进入笔记汇总，可下载带标注的 PDF。',
     href: '#/tools/pdflighter',
   },
   {
@@ -49,7 +49,7 @@ async function renderIndex(app) {
     ${pageHead('小工具合集', '课程之外的轻量工具，随手打开就能用')}
     <div class="tools-grid">${TOOLS.map(cardHTML).join('')}</div>
     <section class="card tool-docs" id="tool-docs">
-      <div class="tool-docs-head"><h2>PDF lighter 最近文档</h2><span>保存在本站数据库中</span></div>
+      <div class="tool-docs-head"><h2>PDF lighter 最近文档</h2><span>保存在服务器磁盘，单文件最大 500 MB</span></div>
       <div class="tool-doc-list">正在读取…</div>
     </section>`;
   const list = app.querySelector('#tool-docs .tool-doc-list');
@@ -80,9 +80,9 @@ async function renderIndex(app) {
   });
 }
 
-export async function toolsRoute(app, path) {
+export async function toolsRoute(app, path, params) {
   if (path.startsWith('/tools/pdflighter')) {
-    await renderPDFLighter(app, path.split('/')[3] || null);
+    await renderPDFLighter(app, path.split('/')[3] || null, params?.get('note'));
     return;
   }
   await flushPDFOverlays(app);

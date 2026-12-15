@@ -38,6 +38,9 @@ data/import/jianming/raw/
 # 教材页扫描图
 *.jpg
 
+# PDF lighter 上传的文档与标注正文（本地留存，不入库；标注元数据在 french.db）
+data/tool-pdfs/
+
 # 口语练习录音 / 镜头视频（本地留存，不入库）
 audio/
 data/speaking-videos/
