@@ -261,10 +261,14 @@ CREATE TABLE IF NOT EXISTS homework_doc (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   name        TEXT NOT NULL,
   markdown    TEXT NOT NULL DEFAULT '',
+  -- 'homework' (作业) or 'lesson' (课文笔记); the two share every route and
+  -- media file, only the list is filtered by kind.
+  kind        TEXT NOT NULL DEFAULT 'homework',
   created_at  TEXT NOT NULL,
   updated_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_homework_doc_updated ON homework_doc(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_homework_doc_kind ON homework_doc(kind, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS homework_media (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,

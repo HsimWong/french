@@ -207,6 +207,11 @@ func migrate(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
+	if err = addColumns(db, "homework_doc", []struct{ name, ddl string }{
+		{"kind", "ALTER TABLE homework_doc ADD COLUMN kind TEXT NOT NULL DEFAULT 'homework'"},
+	}); err != nil {
+		return err
+	}
 	if err = addColumns(db, "note", []struct{ name, ddl string }{
 		{"exercise_id", "ALTER TABLE note ADD COLUMN exercise_id INTEGER REFERENCES exercise(id)"},
 		{"question_id", "ALTER TABLE note ADD COLUMN question_id INTEGER REFERENCES question(id)"},

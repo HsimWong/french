@@ -67,6 +67,16 @@ func homeworkMediaKind(head []byte, ext string) (string, string, error) {
 	return "", "", errors.New("只支持 JPG / PNG / GIF / WebP 图片，MP3 / M4A / OGG / WAV 音频或 MP4 / WebM 视频")
 }
 
+// homeworkKind keeps the two document collections (作业 / 课文笔记) in one
+// table. Anything other than "lesson" falls back to "homework" so old clients
+// and existing rows keep behaving exactly as before.
+func homeworkKind(kind string) string {
+	if strings.TrimSpace(kind) == "lesson" {
+		return "lesson"
+	}
+	return "homework"
+}
+
 func randomHomeworkName(ext string) (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -84,6 +94,7 @@ func registerHomeworkRoutes(mux *http.ServeMux, db *sql.DB) {
 		var in struct {
 			Name     string `json:"name"`
 			Markdown string `json:"markdown"`
+			Kind     string `json:"kind"`
 		}
 		if err := readJSON(r, &in); err != nil {
 			writeErr(w, 400, "请求格式错误")
@@ -91,24 +102,30 @@ func registerHomeworkRoutes(mux *http.ServeMux, db *sql.DB) {
 		}
 		name := strings.TrimSpace(in.Name)
 		if name == "" {
-			name = "未命名作业"
+			if homeworkKind(in.Kind) == "lesson" {
+				name = "未命名笔记"
+			} else {
+				name = "未命名作业"
+			}
 		}
 		if len([]rune(name)) > 120 {
 			name = string([]rune(name)[:120])
 		}
+		kind := homeworkKind(in.Kind)
 		now := time.Now().UTC().Format(time.RFC3339)
-		res, err := db.Exec(`INSERT INTO homework_doc(name, markdown, created_at, updated_at) VALUES(?,?,?,?)`,
-			name, in.Markdown, now, now)
+		res, err := db.Exec(`INSERT INTO homework_doc(name, markdown, kind, created_at, updated_at) VALUES(?,?,?,?,?)`,
+			name, in.Markdown, kind, now, now)
 		if err != nil {
 			writeErr(w, 500, err.Error())
 			return
 		}
 		id, _ := res.LastInsertId()
-		writeJSON(w, 201, map[string]any{"id": id, "name": name})
+		writeJSON(w, 201, map[string]any{"id": id, "name": name, "kind": kind})
 	})
 
 	mux.HandleFunc("GET /api/homework/list", func(w http.ResponseWriter, r *http.Request) {
-		rows, err := db.Query(`SELECT id, name, length(markdown), created_at, updated_at FROM homework_doc ORDER BY updated_at DESC, id DESC LIMIT 100`)
+		kind := homeworkKind(r.URL.Query().Get("kind"))
+		rows, err := db.Query(`SELECT id, name, length(markdown), created_at, updated_at FROM homework_doc WHERE kind=? ORDER BY updated_at DESC, id DESC LIMIT 100`, kind)
 		if err != nil {
 			writeErr(w, 500, err.Error())
 			return

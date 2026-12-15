@@ -90,6 +90,7 @@ function setNav(path) {
     if (r === '/speaking') active = path.startsWith('/speaking');
     if (r === '/tools') active = path.startsWith('/tools');
     if (r === '/homework') active = path.startsWith('/homework');
+    if (r === '/lesson-notes') active = path.startsWith('/lesson-notes');
     if (r === '/dictionary') active = path.startsWith('/dictionary');
     if (r === '/') active = path === '/' || path.startsWith('/course/');
     a.classList.toggle('active', active);
@@ -1415,7 +1416,9 @@ async function render() {
   state.exercisePage = null;
   state.insideReader = false;
   if (!path.startsWith('/tools')) await flushPDFOverlays(app);
-  if (!path.startsWith('/homework')) await flushHomeworkDoc();
+  // save() self-guards on the active doc's own hash, so this is safe on every
+  // route and also flushes edits when switching between homework and lessons.
+  await flushHomeworkDoc();
   try {
     if (path === '/') await viewHome();
     else if (path.startsWith('/course/')) await viewCourse(path.split('/')[2] || 1);
@@ -1429,7 +1432,7 @@ async function render() {
     else if (path === '/notes') await viewNotes();
     else if (path.startsWith('/speaking')) await viewSpeaking(app);
     else if (path.startsWith('/tools')) await toolsRoute(app, path, params);
-    else if (path.startsWith('/homework')) await homeworkRoute(app, path);
+    else if (path.startsWith('/homework') || path.startsWith('/lesson-notes')) await homeworkRoute(app, path);
     else if (path === '/dictionary') await viewDictionary(params);
     else await viewHome();
   } catch (err) {

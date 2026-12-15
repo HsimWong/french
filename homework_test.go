@@ -131,3 +131,64 @@ func TestHomeworkRoutes(t *testing.T) {
 		t.Fatalf("media file not removed, entries=%d", len(entries))
 	}
 }
+
+// 作业 and 课文笔记 share one table but must never leak into each other's
+// list. Also checks the ALTER TABLE path used to migrate older databases.
+func TestHomeworkKindIsolation(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "hw.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// Simulate an old DB: create the table without the kind column, then let
+	// migrate() add it.
+	if _, err = db.Exec(`CREATE TABLE homework_doc (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+		markdown TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	if err = addColumns(db, "homework_doc", []struct{ name, ddl string }{
+		{"kind", "ALTER TABLE homework_doc ADD COLUMN kind TEXT NOT NULL DEFAULT 'homework'"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	registerHomeworkRoutes(mux, db)
+
+	post := func(name, kind string) {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", "/api/homework",
+			strings.NewReader(`{"name":"`+name+`","markdown":"x","kind":"`+kind+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		mux.ServeHTTP(rr, req)
+		if rr.Code != 201 {
+			t.Fatalf("create %s/%s: %d %s", name, kind, rr.Code, rr.Body.String())
+		}
+	}
+	post("HW only", "homework")
+	post("Lesson only", "lesson")
+	post("Legacy default", "")
+
+	for _, tc := range []struct {
+		kind string
+		want string
+		hide string
+	}{
+		{"homework", "HW only", "Lesson only"},
+		{"lesson", "Lesson only", "HW only"},
+	} {
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, httptest.NewRequest("GET", "/api/homework/list?kind="+tc.kind, nil))
+		body := rr.Body.String()
+		if rr.Code != 200 || !bytes.Contains(rr.Body.Bytes(), []byte(tc.want)) || bytes.Contains(rr.Body.Bytes(), []byte(tc.hide)) {
+			t.Fatalf("list kind=%s: %d %s", tc.kind, rr.Code, body)
+		}
+	}
+	// Legacy rows without an explicit kind land in 作业, not 课文笔记.
+	rr := httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest("GET", "/api/homework/list?kind=homework", nil))
+	if !bytes.Contains(rr.Body.Bytes(), []byte("Legacy default")) {
+		t.Fatalf("legacy row missing from homework list: %s", rr.Body.String())
+	}
+}
