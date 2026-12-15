@@ -239,11 +239,17 @@ async function loadDocument(app) {
       } catch (_) { /* leave the marker visible even if indexing failed */ }
     }
     setStatus('');
-    buildPages(app);
+    await buildPages(app);
     renderNotesPanel(app);
     if (s.focusNote) {
       const o = s.overlays.find(x => x.id === s.focusNote);
       if (o) { focusOverlay(app, o); s.focusNote = null; }
+    } else {
+      // Resume where the reader left off in this document. Pages have their
+      // aspect ratio reserved, so the saved offset maps to the same spot.
+      let savedY = 0;
+      try { savedY = Number(localStorage.getItem(scrollKey(s.doc.id)) || 0); } catch (_) { /* ignore */ }
+      if (savedY > 0) requestAnimationFrame(() => window.scrollTo(0, savedY));
     }
   } catch (err) {
     setStatus('加载失败：' + err.message, 'bad');
@@ -329,12 +335,21 @@ async function renderPage(app, el, num) {
   return task;
 }
 
-function buildPages(app) {
+async function buildPages(app) {
   const s = state;
   const host = app.querySelector('#pdf-pages');
   if (!host || !s?.pdf) return;
   s.observer?.disconnect();
   host.innerHTML = '';
+  // Reserve the real aspect ratio up front so page heights are correct even
+  // before lazy rendering — scroll syncing and restore both rely on those
+  // heights. All pages of one PDF share the same viewport ratio.
+  let ratio = '210 / 297';
+  try {
+    const vp = (await s.pdf.getPage(1)).getViewport({ scale: 1 });
+    ratio = `${vp.width} / ${vp.height}`;
+  } catch (_) { /* keep the A4 fallback */ }
+  const surfaceStyle = `aspect-ratio:${ratio}`;
   s.observer = new IntersectionObserver(entries => {
     entries.forEach(en => {
       if (!en.isIntersecting) return;
@@ -347,7 +362,7 @@ function buildPages(app) {
     el.className = 'pdf-page';
     el.dataset.page = String(i);
     el.innerHTML = `<div class="pdf-page-head">第 ${i} / ${s.pdf.numPages} 页</div>
-      <div class="pdf-surface"><canvas></canvas><div class="pdf-overlay"></div><div class="pdf-marks"></div></div>`;
+      <div class="pdf-surface" style="${surfaceStyle}"><canvas></canvas><div class="pdf-overlay"></div><div class="pdf-marks"></div></div>`;
     host.appendChild(el);
     bindSurface(app, el, i);
     s.observer.observe(el);
@@ -359,13 +374,19 @@ function focusOverlay(app, o) {
   if (!o) return;
   const el = [...app.querySelectorAll('.pdf-page')].find(x => Number(x.dataset.page) === o.page);
   if (!el) return;
-  el.scrollIntoView({ block: 'center' });
+  // Scroll to the marked region itself when it is painted, otherwise to the
+  // page. This restores the exact spot the reader was annotating.
   const mark = [...el.querySelectorAll('[data-mark]')].find(x => x.dataset.mark === o.id);
   if (mark) {
+    const r = mark.getBoundingClientRect();
+    const target = window.scrollY + r.top - window.innerHeight * 0.35;
+    window.scrollTo({ top: Math.max(0, target), behavior: 'smooth' });
     mark.classList.remove('pdf-flash');
     void mark.offsetWidth;
     mark.classList.add('pdf-flash');
     setTimeout(() => mark.classList.remove('pdf-flash'), 1400);
+  } else {
+    el.scrollIntoView({ block: 'center' });
   }
 }
 
@@ -385,23 +406,45 @@ function focusNoteInPanel(app, overlayID) {
 
 // As the reader scrolls the PDF, keep the right-side notes in step with the
 // page currently under the reading line.
+function visiblePage(app, line) {
+  const pages = [...app.querySelectorAll('.pdf-page')];
+  if (!pages.length) return 0;
+  // A page straddling the reading line wins.
+  for (const el of pages) {
+    const r = el.getBoundingClientRect();
+    if (r.top <= line && r.bottom > line) return Number(el.dataset.page);
+  }
+  // Between two pages (the gap): take the one whose lower edge is closest
+  // above the line, i.e. the page the reader just finished.
+  let best = 0, bestTop = -Infinity;
+  for (const el of pages) {
+    const r = el.getBoundingClientRect();
+    if (r.top <= line && r.top > bestTop) { bestTop = r.top; best = Number(el.dataset.page); }
+  }
+  return best || Number(pages[0].dataset.page);
+}
+
 function syncNotesToVisiblePage(app) {
   if (!state?.pdf) return;
   const panel = app.querySelector('.pdf-notes-panel');
   if (!panel) return;
+  // Only pause while the user is actively typing in the panel, and resume
+  // shortly after — a lingering focus must not disable syncing forever.
   const active = document.activeElement;
-  if (active && panel.contains(active) && active.tagName === 'TEXTAREA') return;
+  if (active && panel.contains(active) && active.tagName === 'TEXTAREA'
+      && Date.now() - (state.lastNoteInputAt || 0) < 1500) return;
   const items = [...panel.querySelectorAll('.pdf-note-item')];
   if (!items.length) return;
-  const line = window.innerHeight * 0.3;
-  let page = 0;
-  for (const el of app.querySelectorAll('.pdf-page')) {
-    const r = el.getBoundingClientRect();
-    if (r.top <= line && r.bottom > line) { page = Number(el.dataset.page); break; }
-  }
+  const page = visiblePage(app, 64 + window.innerHeight * 0.22);
   if (!page) return;
-  const onPage = items.find(el => Number(el.dataset.page) === page);
-  if (!onPage) return;
+  // Prefer a note on the current page, else the nearest note by page number,
+  // so the panel still follows along on pages that have no annotations.
+  let onPage = items.find(el => Number(el.dataset.page) === page);
+  if (!onPage) {
+    onPage = items.reduce((best, el) =>
+      Math.abs(Number(el.dataset.page) - page) < Math.abs(Number(best.dataset.page) - page) ? el : best,
+      items[0]);
+  }
   items.forEach(el => el.classList.toggle('active', el === onPage));
   const pr = panel.getBoundingClientRect();
   const ir = onPage.getBoundingClientRect();
@@ -484,6 +527,13 @@ function bindSurface(app, el, pageNo) {
   });
 }
 
+function scrollKey(docId) { return `pdflighter:scroll:${docId}`; }
+
+function saveScroll() {
+  if (!state?.doc?.id) return;
+  try { localStorage.setItem(scrollKey(state.doc.id), String(Math.round(window.scrollY))); } catch (_) { /* storage disabled */ }
+}
+
 function bindApp(app) {
   if (boundApps.has(app)) return;
   boundApps.add(app);
@@ -492,6 +542,7 @@ function bindApp(app) {
     if (scrollFrame) return;
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = 0;
+      saveScroll();
       syncNotesToVisiblePage(app);
     });
   }, { passive: true });
@@ -589,6 +640,7 @@ function bindApp(app) {
     }
     const note = e.target.closest('[data-pdf-note-text]');
     if (note) {
+      s.lastNoteInputAt = Date.now();
       const oid = note.dataset.pdfNoteText;
       const text = note.value.slice(0, 4000);
       const o = s.overlays.find(x => x.id === oid);
@@ -762,6 +814,7 @@ async function downloadAnnotated(app) {
 
 export async function flushPDFOverlays(app) {
   if (state?.doc && state.dirty) await saveOverlays(app);
+  saveScroll();
 }
 
 export async function renderPDFLighter(app, docId, focusNote = null) {
