@@ -47,7 +47,7 @@ function uid() {
 }
 
 function tint(hex) {
-  return /^#[0-9a-fA-F]{6}$/.test(hex || '') ? `${hex}70` : '#ffe08a70';
+  return /^#[0-9a-fA-F]{6}$/.test(hex || '') ? `${hex}38` : '#ffe08a38';
 }
 
 // Cover text sits directly on the page, so use a darker shade of the chosen
@@ -381,6 +381,14 @@ function markHTML(o, pageWidth, noteIndex) {
     <button type="button" class="pdf-note-badge" data-pdf-note-focus="${id}" title="跳到批注">${noteIndex}</button>${tools}</div>`;
 }
 
+function syncActiveMark(app) {
+  if (!state) return;
+  const id = state.selectedNote || state.expandedNote || null;
+  app.querySelectorAll('.pdf-mark.pdf-note-region').forEach(el => {
+    el.classList.toggle('is-active', el.dataset.mark === id);
+  });
+}
+
 function paintMarks(app) {
   if (!state?.pdf) return;
   const noteOrder = new Map(state.overlays.filter(o => o.type === 'note').map((o, i) => [o.id, i + 1]));
@@ -392,6 +400,7 @@ function paintMarks(app) {
     box.innerHTML = state.overlays.filter(o => o.page === page)
       .map(o => markHTML(o, surface.clientWidth || 720, noteOrder.get(o.id) || 1)).join('');
   });
+  syncActiveMark(app);
 }
 
 async function renderPage(app, el, num) {
@@ -574,6 +583,7 @@ function syncNotesToVisiblePage(app) {
 
   const prevExpanded = state.expandedNote;
   state.expandedNote = expandedID;
+  syncActiveMark(app);
   items.forEach(el => {
     const isExpanded = el.dataset.noteOverlay === expandedID;
     el.classList.toggle('expanded', isExpanded);
