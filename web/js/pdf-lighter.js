@@ -403,6 +403,7 @@ async function buildPages(app, startPage = 0, startY = 0) {
     });
   }, { rootMargin: '500px' });
   host.querySelectorAll('.pdf-page').forEach(el => s.observer.observe(el));
+  requestAnimationFrame(() => updateHScroll(app));
 }
 
 function focusOverlay(app, o) {
@@ -562,6 +563,33 @@ function bindSurface(app, el, pageNo) {
   });
 }
 
+// The page list is as tall as the whole PDF, so its own horizontal scrollbar
+// sits at the very bottom of the document — unreachable when zoomed past the
+// pane width. Mirror scrollLeft on a slider fixed to the viewport bottom.
+function updateHScroll(app) {
+  const pages = app.querySelector('#pdf-pages');
+  const bar = app.querySelector('#pdf-hscroll');
+  const range = bar?.querySelector('input');
+  if (!pages || !bar || !range) return;
+  const max = Math.max(0, pages.scrollWidth - pages.clientWidth);
+  bar.classList.toggle('on', max > 1);
+  if (max <= 1) return;
+  const r = pages.getBoundingClientRect();
+  const left = Math.max(8, r.left);
+  bar.style.left = `${left}px`;
+  bar.style.width = `${Math.max(120, Math.min(r.width, window.innerWidth - left - 8))}px`;
+  range.max = String(max);
+  range.value = String(Math.min(max, Math.round(pages.scrollLeft)));
+}
+
+function bindHScroll(app) {
+  const pages = app.querySelector('#pdf-pages');
+  const range = app.querySelector('#pdf-hscroll input');
+  if (!pages || !range) return;
+  pages.addEventListener('scroll', () => updateHScroll(app), { passive: true });
+  range.addEventListener('input', () => { pages.scrollLeft = Number(range.value); });
+}
+
 function scrollKey(docId) { return `pdflighter:scroll:${docId}`; }
 function pageKey(docId) { return `pdflighter:page:${docId}`; }
 
@@ -595,6 +623,7 @@ function bindApp(app) {
       syncNotesToVisiblePage(app);
     });
   }, { passive: true });
+  window.addEventListener('resize', () => updateHScroll(app), { passive: true });
   let coverDrag = null;
   app.addEventListener('pointerdown', e => {
     const handle = e.target.closest('[data-cover-drag]');
@@ -768,6 +797,7 @@ async function changeZoom(app, delta) {
     }
   }
   paintMarks(app);
+  requestAnimationFrame(() => updateHScroll(app));
 }
 
 function wrapText(ctx, text, maxWidth) {
@@ -941,8 +971,10 @@ export async function renderPDFLighter(app, docId, focusNote = null) {
     <input type="file" id="pdf-file" accept="application/pdf,.pdf" class="hidden">
     ${toolbarHTML(state)}
     <div id="pdf-status" class="pdf-status"></div>
-    <div class="pdf-workspace"><div id="pdf-pages" class="pdf-pages"></div>${notesPanelHTML(state)}</div>`;
+    <div class="pdf-workspace"><div id="pdf-pages" class="pdf-pages"></div>${notesPanelHTML(state)}</div>
+    <div class="pdf-hscroll" id="pdf-hscroll"><input type="range" min="0" max="0" value="0" step="1" aria-label="横向滚动画布"></div>`;
   bindUpload(app);
+  bindHScroll(app);
   await loadDocument(app);
 }
 
