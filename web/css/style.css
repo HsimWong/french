@@ -876,21 +876,21 @@ textarea.blank.essay:focus{background:#E6F1FB}
    column, so zoomed pages fit beside the notes panel on wide screens. */
 #app.app:has(.pdf-workspace){max-width:none;padding-top:8px}
 #app.app:has(.pdf-workspace) .page-head{display:none}
-.pdf-notes-panel{position:sticky;top:calc(var(--bar-offset) + 6px);max-height:calc(100vh - var(--bar-offset) - 18px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+.pdf-notes-panel{position:sticky;top:calc(var(--bar-offset) + 6px);max-height:calc(100vh - var(--bar-offset) - 18px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:8px 6px}
 .pdf-notes-head{font-size:13px;font-weight:600;color:var(--blue-dark);margin-bottom:8px}
 .pdf-notes-head span{color:var(--muted);font-weight:400}
-.pdf-note-item{border-top:1px solid var(--line);padding:9px 0;cursor:pointer;transition:background-color .18s ease,box-shadow .18s ease,padding-left .18s ease}
+.pdf-note-item{border-top:1px solid var(--line);padding:6px 0;cursor:pointer;transition:background-color .18s ease,box-shadow .18s ease,padding-left .18s ease}
 .pdf-note-item.expanded textarea{animation:pdf-note-in .18s ease}
 @keyframes pdf-note-in{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}
 .pdf-note-actions .btn{padding:2px 6px;font-size:10px;line-height:1.4;min-height:0}
-.pdf-note-item.active{background:var(--yellow-soft,#fff8e1);box-shadow:inset 3px 0 var(--amber);padding-left:8px;border-radius:4px}
+.pdf-note-item.active{background:var(--yellow-soft,#fff8e1);box-shadow:inset 3px 0 var(--amber);padding-left:4px;border-radius:3px}
 .pdf-note-preview{display:none;font-size:12px;line-height:1.55;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0}
 .pdf-note-item:not(.expanded) .pdf-note-preview{display:block}
 .pdf-note-item:not(.expanded) textarea{display:none}
-.pdf-note-meta{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-bottom:5px}
+.pdf-note-meta{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-bottom:3px}
 .pdf-note-no{display:inline-flex;align-items:center;justify-content:center;min-width:13px;height:13px;margin-right:4px;border-radius:7px;background:var(--amber);color:#fff;font-size:9px;font-weight:600}
 .pdf-note-actions{display:inline-flex;gap:4px}
-.pdf-note-item textarea{width:100%;box-sizing:border-box;font-size:12px;line-height:1.5;padding:6px 8px;border:1px solid var(--line);border-radius:6px;resize:vertical;background:var(--bg);color:var(--ink)}
+.pdf-note-item textarea{display:block;width:100%;box-sizing:border-box;font-size:12px;line-height:1.45;padding:3px 4px;margin:0;border:1px solid var(--line);border-radius:3px;resize:none;overflow:hidden;background:var(--bg);color:var(--ink)}
 .pdf-note-empty{font-size:12px;color:var(--faint);line-height:1.6}
 @keyframes pdf-flash{0%,100%{box-shadow:none}35%,70%{box-shadow:0 0 0 4px rgba(178,106,8,.55)}}
 .pdf-mark.pdf-flash{animation:pdf-flash 1.4s ease}

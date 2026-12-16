@@ -111,7 +111,7 @@ function changeFont(app, delta) {
       if (input) {
         applyNoteFont(input, o);
         input.style.height = 'auto';
-        input.style.height = `${Math.max(60, input.scrollHeight)}px`;
+        input.style.height = `${Math.max(60, input.scrollHeight + 2)}px`;
       }
     }
     scheduleSave(app);
@@ -515,7 +515,7 @@ function centerNoteInPanel(panel, item) {
   const ir = item.getBoundingClientRect();
   const want = panel.scrollTop + (ir.top + ir.height / 2) - window.innerHeight / 2;
   const max = panel.scrollHeight - panel.clientHeight;
-  if (want > max) panel.style.paddingBottom = `${12 + Math.ceil(want - max)}px`;
+  if (want > max) panel.style.paddingBottom = `${8 + Math.ceil(want - max)}px`;
   panel.scrollTop = Math.max(0, want);
 }
 
@@ -601,7 +601,7 @@ function syncNotesToVisiblePage(app) {
     const area = items.find(el => el.dataset.noteOverlay === expandedID)?.querySelector('textarea');
     if (area) {
       area.style.height = 'auto';
-      area.style.height = `${Math.max(60, area.scrollHeight)}px`;
+      area.style.height = `${Math.max(60, area.scrollHeight + 2)}px`;
     }
   }
   if (expandedID && expandedID !== prevExpanded && !typing) {
@@ -925,7 +925,7 @@ function bindApp(app) {
       const preview = note.closest('.pdf-note-item')?.querySelector('.pdf-note-preview');
       if (preview) preview.textContent = text.replace(/\s+/g, ' ').trim() || '（空批注）';
       note.style.height = 'auto';
-      note.style.height = `${Math.max(60, note.scrollHeight)}px`;
+      note.style.height = `${Math.max(60, note.scrollHeight + 2)}px`;
       const timers = noteTimers();
       clearTimeout(timers.get(oid));
       timers.set(oid, setTimeout(() => saveNoteText(oid, text), 600));
