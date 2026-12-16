@@ -506,16 +506,24 @@ function focusOverlay(app, o) {
 
 // Scroll only the notes panel (not the whole window) so a panel-driven jump
 // never moves the PDF page out from under the reader.
+// Keep the box's midline on the screen midline. The last notes can't reach
+// the midline by scrolling alone, so grow the panel's bottom padding just
+// enough to let this one scroll up to the centre.
+function centerNoteInPanel(panel, item) {
+  if (!panel || !item) return;
+  panel.style.paddingBottom = '';
+  const ir = item.getBoundingClientRect();
+  const want = panel.scrollTop + (ir.top + ir.height / 2) - window.innerHeight / 2;
+  const max = panel.scrollHeight - panel.clientHeight;
+  if (want > max) panel.style.paddingBottom = `${12 + Math.ceil(want - max)}px`;
+  panel.scrollTop = Math.max(0, want);
+}
+
 function focusNoteInPanel(app, overlayID) {
   const input = app.querySelector(`[data-pdf-note-text="${overlayID}"]`);
   if (!input) return;
   input.focus({ preventScroll: true });
-  const panel = app.querySelector('.pdf-notes-panel');
-  const item = input.closest('.pdf-note-item');
-  if (!panel || !item) return;
-  const ir = item.getBoundingClientRect();
-  // Centre the selected note box on the screen midline.
-  panel.scrollTop += (ir.top + ir.height / 2) - window.innerHeight / 2;
+  centerNoteInPanel(app.querySelector('.pdf-notes-panel'), input.closest('.pdf-note-item'));
 }
 
 // As the reader scrolls the PDF, keep the right-side notes in step with the
@@ -598,10 +606,7 @@ function syncNotesToVisiblePage(app) {
   }
   if (expandedID && expandedID !== prevExpanded && !typing) {
     const item = items.find(el => el.dataset.noteOverlay === expandedID);
-    if (item) {
-      const ir = item.getBoundingClientRect();
-      panel.scrollTop += (ir.top + ir.height / 2) - window.innerHeight / 2;
-    }
+    if (item) centerNoteInPanel(panel, item);
   }
 }
 
