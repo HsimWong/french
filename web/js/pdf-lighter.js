@@ -59,6 +59,68 @@ function coverInk(hex) {
   return `#${part(16)}${part(8)}${part(0)}`;
 }
 
+function clampFont(v) {
+  return Math.round(Math.max(0.5, Math.min(2.6, Number(v) || 1)) * 100) / 100;
+}
+
+function fontOf(o) {
+  return clampFont(o?.fs ?? 1);
+}
+
+// The toolbar font size applies to the focused cover box or the selected note;
+// with neither, it sets the default for new annotations.
+function activeFontOverlay(s) {
+  if (!s) return null;
+  if (s.activeCover) {
+    const cover = s.overlays.find(x => x.id === s.activeCover && x.type === 'cover');
+    if (cover) return cover;
+  }
+  if (s.selectedNote) return s.overlays.find(x => x.id === s.selectedNote) || null;
+  return null;
+}
+
+function currentFont(s) {
+  const o = activeFontOverlay(s);
+  return o ? fontOf(o) : clampFont(s?.font ?? 1);
+}
+
+function updateFontLabel(app) {
+  const label = app.querySelector('#pdf-font');
+  if (!label || !state) return;
+  const o = activeFontOverlay(state);
+  label.textContent = `${Math.round(fontOf(o || { fs: state.font }) * 100)}%`;
+}
+
+function applyNoteFont(input, o) {
+  const px = (12 * fontOf(o)).toFixed(1);
+  input.style.fontSize = `${px}px`;
+  const item = input.closest('.pdf-note-item');
+  const preview = item?.querySelector('.pdf-note-preview');
+  if (preview) preview.style.fontSize = `${px}px`;
+}
+
+function changeFont(app, delta) {
+  const s = state;
+  if (!s) return;
+  const o = activeFontOverlay(s);
+  if (o) {
+    o.fs = clampFont((Number(o.fs) || 1) + delta);
+    paintMarks(app);
+    if (o.type === 'note') {
+      const input = app.querySelector(`[data-pdf-note-text="${o.id}"]`);
+      if (input) {
+        applyNoteFont(input, o);
+        input.style.height = 'auto';
+        input.style.height = `${Math.max(60, input.scrollHeight)}px`;
+      }
+    }
+    scheduleSave(app);
+  } else {
+    s.font = clampFont((Number(s.font) || 1) + delta);
+  }
+  updateFontLabel(app);
+}
+
 function humanSize(n) {
   const bytes = Number(n) || 0;
   if (bytes < 1024) return `${bytes} B`;
@@ -77,12 +139,17 @@ function toolbarHTML(s) {
     data-pdf-mode="${id}">${label}</button>`).join('');
   const colors = COLORS.map(c => `<button type="button" class="pdf-color${s.color === c ? ' on' : ''}"
     style="background:${c}" data-pdf-color="${c}" aria-label="颜色 ${c}"></button>`).join('');
+  const fontPct = Math.round(currentFont(s) * 100);
   return `<div class="pdf-toolbar">
     <a class="btn btn-sm" href="#/tools">← 小工具</a>
     <span class="pdf-doc-name">${esc(s.doc.name)} <span class="pdf-doc-size">${humanSize(s.doc.size)}</span></span>
     <span class="spacer"></span>
     <span class="pdf-tool-label">工具</span>${modes}
     <span class="pdf-tool-label">颜色</span>${colors}
+    <span class="pdf-tool-label">字号</span>
+    <button type="button" class="btn btn-sm" data-pdf-action="font-small" aria-label="缩小字号">A−</button>
+    <span class="pdf-font" id="pdf-font">${fontPct}%</span>
+    <button type="button" class="btn btn-sm" data-pdf-action="font-big" aria-label="放大字号">A＋</button>
     <button type="button" class="btn btn-sm" data-pdf-action="zoom-out" aria-label="缩小">−</button>
     <span class="pdf-zoom" id="pdf-zoom">${Math.round(s.scale * 100)}%</span>
     <button type="button" class="btn btn-sm" data-pdf-action="zoom-in" aria-label="放大">＋</button>
@@ -119,8 +186,8 @@ function notesPanelHTML(s) {
             <button type="button" class="btn btn-sm btn-danger" data-pdf-note-del="${esc(o.id)}">删除</button>
           </span>
         </div>
-        <div class="pdf-note-preview">${esc((o.text || '').replace(/\s+/g, ' ').trim()) || '（空批注）'}</div>
-        <textarea rows="3" data-pdf-note-text="${esc(o.id)}" placeholder="写点笔记…">${esc(o.text || '')}</textarea>
+        <div class="pdf-note-preview" style="font-size:${(12 * fontOf(o)).toFixed(1)}px">${esc((o.text || '').replace(/\s+/g, ' ').trim()) || '（空批注）'}</div>
+        <textarea rows="3" data-pdf-note-text="${esc(o.id)}" style="font-size:${(12 * fontOf(o)).toFixed(1)}px" placeholder="写点笔记…">${esc(o.text || '')}</textarea>
       </div>`).join('') : '<div class="pdf-note-empty">用“批注”工具框选区域，页面上会高亮该区域并标号，文字在这里编辑，并进入笔记汇总。</div>'}</div>
   </aside>`;
 }
@@ -281,6 +348,7 @@ function renderNotesPanel(app) {
   wrap.innerHTML = notesPanelHTML(state);
   old.replaceWith(wrap.firstElementChild);
   syncNotesToVisiblePage(app);
+  updateFontLabel(app);
 }
 
 function markHTML(o, pageWidth, noteIndex) {
@@ -290,7 +358,7 @@ function markHTML(o, pageWidth, noteIndex) {
   const tools = `<span class="pdf-mark-tools">
     <button type="button" data-mark-edit="${id}" title="编辑">✎</button>
     <button type="button" data-mark-del="${id}" title="删除">×</button></span>`;
-  const font = Math.max(11, Math.min(24, Math.round(pageWidth * 0.018)));
+  const font = Math.max(9, Math.min(60, Math.round(pageWidth * 0.018 * fontOf(o))));
   if (o.type === 'highlight') {
     return `<div class="pdf-mark pdf-highlight" data-mark="${id}"
       style="${pos}${size}background:${tint(o.color)}">${tools}</div>`;
@@ -463,8 +531,10 @@ function visiblePage(app, line) {
 
 function selectNote(app, overlayID, focusPanel = false) {
   if (!state) return;
+  if (!overlayID) state.activeCover = null;
   state.selectedNote = overlayID || null;
   syncNotesToVisiblePage(app);
+  updateFontLabel(app);
   if (focusPanel && overlayID) focusNoteInPanel(app, overlayID);
 }
 
@@ -573,21 +643,25 @@ function bindSurface(app, el, pageNo) {
       x: Math.min(0.995, base.x / r.width), y: Math.min(0.995, base.y / r.height),
       w: Math.min(1 - base.x / r.width, Math.max(0.012, base.w / r.width)),
       h: Math.min(1 - base.y / r.height, Math.max(0.012, base.h / r.height)),
-      color: s.color, text: '', note_id: 0,
+      color: s.color, text: '', note_id: 0, fs: Number(s.font) || 1,
     };
     s.overlays.push(o);
     paintMarks(app);
     if (s.mode === 'cover') {
       // Drop straight into editing the replacement text, no extra click.
+      s.activeCover = o.id;
+      updateFontLabel(app);
       const input = app.querySelector(`[data-cover-text="${o.id}"]`);
       if (input) input.focus();
     }
     if (s.mode === 'note') {
       // Pin the freshly created note so it stays expanded while the user
       // writes it, and show the right-side annotation area immediately.
+      s.activeCover = null;
       s.selectedNote = o.id;
       s.annotationMadeAt = Date.now();
       renderNotesPanel(app);
+      updateFontLabel(app);
       focusNoteInPanel(app, o.id);
       try {
         o.note_id = await createNoteRecord(o);
@@ -663,6 +737,18 @@ function bindApp(app) {
       syncNotesToVisiblePage(app);
     });
   }, { passive: true });
+  app.addEventListener('focusin', e => {
+    const s = state;
+    if (!s) return;
+    const cover = e.target.closest('[data-cover-text]');
+    if (!cover) return;
+    s.activeCover = cover.dataset.coverText;
+    if (s.selectedNote) {
+      s.selectedNote = null;
+      syncNotesToVisiblePage(app);
+    }
+    updateFontLabel(app);
+  });
   window.addEventListener('resize', () => updateHScroll(app), { passive: true });
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape' && state?.selectedNote) {
@@ -777,6 +863,10 @@ function bindApp(app) {
       return;
     }
     const action = e.target.closest('[data-pdf-action]')?.dataset.pdfAction;
+    if (action === 'font-small' || action === 'font-big') {
+      changeFont(app, action === 'font-big' ? 0.1 : -0.1);
+      return;
+    }
     if (action === 'zoom-in' || action === 'zoom-out') {
       await changeZoom(app, action === 'zoom-in' ? 0.15 : -0.15);
       return;
@@ -796,7 +886,7 @@ function bindApp(app) {
       selectNote(app, noteMark.dataset.mark, true);
       return;
     }
-    if (s.selectedNote && e.target.closest('.pdf-overlay')
+    if ((s.selectedNote || s.activeCover) && e.target.closest('.pdf-overlay')
         && Date.now() - (s.annotationMadeAt || 0) > 300) {
       selectNote(app, null);
     }
@@ -930,10 +1020,12 @@ async function downloadAnnotated(app) {
           ctx.lineWidth = 1;
           ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
           ctx.fillStyle = coverInk(o.color);
-          ctx.font = `${Math.max(10, Math.min(22, Math.round(vp.width * 0.018)))}px sans-serif`;
+          const fontSize = Math.max(8, Math.min(60, Math.round(vp.width * 0.018 * fontOf(o))));
+          ctx.font = `${fontSize}px sans-serif`;
           ctx.textBaseline = 'middle';
           const lines = wrapText(ctx, o.text || '', Math.max(1, w - 6));
-          lines.forEach((line, i) => ctx.fillText(line, x + 3, y + h / 2 + (i - (lines.length - 1) / 2) * 14));
+          const lineHeight = fontSize * 1.25;
+          lines.forEach((line, i) => ctx.fillText(line, x + 3, y + h / 2 + (i - (lines.length - 1) / 2) * lineHeight));
         } else if (o.type === 'note') {
           ctx.save();
           ctx.globalAlpha = 0.34;
@@ -1013,7 +1105,7 @@ export async function renderPDFLighter(app, docId, focusNote = null) {
       docId: docId || null, doc: null, pdf: null, overlays: [], notes: [],
       mode: 'browse', color: COLORS[0], scale: 1.25, observer: null,
       pageTasks: new Map(), noteSaveTimers: new Map(), focusNote,
-      selectedNote: null, expandedNote: null,
+      selectedNote: null, expandedNote: null, font: 1, activeCover: null,
       dirty: false, saveTimer: 0,
     };
   } else if (focusNote) {

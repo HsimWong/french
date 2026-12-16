@@ -5,32 +5,37 @@
   --yellow:#FFF7DC; --yellow-line:#E8D59A;
   --red:#C0392B; --green:#1D7A4C; --amber:#B26A08;
   --radius:10px;
+  --topbar-h:46px; --bar-offset:46px;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 body{
   font-family:"Segoe UI","Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
   background:var(--page); color:var(--ink); font-size:15px; line-height:1.65;
+  padding-top:var(--topbar-h);
 }
+body.topbar-hidden{--bar-offset:0px}
 a{color:var(--blue);text-decoration:none}
 button,input,textarea{font-family:inherit}
 .hidden{display:none !important}
 
 .topbar{
-  height:64px; background:var(--surface); border-bottom:1px solid var(--line);
-  display:flex; align-items:center; gap:26px; padding:0 28px;
-  position:sticky; top:0; z-index:40;
+  height:var(--topbar-h); background:var(--surface); border-bottom:1px solid var(--line);
+  display:flex; align-items:center; gap:14px; padding:0 18px;
+  position:fixed; top:0; left:0; right:0; z-index:40;
+  transition:transform .18s ease;
 }
-.brand{display:flex;align-items:center;gap:11px;min-width:270px}
+body.topbar-hidden .topbar{transform:translateY(-100%)}
+.brand{display:flex;align-items:center;gap:8px;min-width:0}
 .brand-mark{
-  width:34px;height:34px;border-radius:8px;background:var(--blue);color:#fff;
-  display:flex;align-items:center;justify-content:center;font-weight:600;font-size:17px;
+  width:28px;height:28px;border-radius:7px;background:var(--blue);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;
 }
-.brand-title{font-size:14px;font-weight:600;color:var(--blue-dark);letter-spacing:.1px}
-.brand-sub{font-size:11px;color:var(--muted);line-height:1.2}
-.nav{display:flex;gap:4px;flex:1}
+.brand-title{font-size:13px;font-weight:600;color:var(--blue-dark);letter-spacing:.1px;white-space:nowrap}
+.brand-sub{font-size:10px;color:var(--muted);line-height:1.2;white-space:nowrap}
+.nav{display:flex;gap:2px;flex:1}
 .nav a{
-  padding:8px 13px;border-radius:8px;font-size:13px;color:var(--muted);white-space:nowrap;
+  padding:5px 9px;border-radius:7px;font-size:12px;color:var(--muted);white-space:nowrap;
 }
 .nav a:hover{background:var(--blue-50);color:var(--blue)}
 .nav a.active{background:var(--blue);color:#fff}
@@ -89,7 +94,7 @@ button,input,textarea{font-family:inherit}
 /* ---------- chapter reading view ---------- */
 .read-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:22px;align-items:start}
 .toc{
-  position:sticky;top:88px;max-height:calc(100vh - 100px);overflow:auto;
+  position:sticky;top:calc(var(--bar-offset) + 16px);max-height:calc(100vh - var(--bar-offset) - 24px);overflow:auto;
   background:var(--surface);border:1px solid var(--line);
   border-radius:var(--radius);padding:14px;font-size:12px;
 }
@@ -182,7 +187,7 @@ mark.hl.flash{animation:noteFlash .8s ease-in-out 4}
 
 /* ---------- dictionary + note drawer: docked right, never over text ---------- */
 .dict-drawer{
-  position:fixed;top:64px;right:0;bottom:0;width:370px;z-index:55;
+  position:fixed;top:var(--bar-offset);right:0;bottom:0;width:370px;z-index:55;
   background:var(--surface);border-left:1px solid var(--line);
   box-shadow:-5px 0 22px rgba(20,40,70,.10);display:flex;flex-direction:column;
 }
@@ -603,11 +608,12 @@ table.data-table th{font-weight:600}
 }
 
 /* ---------- course switch & overview ---------- */
-.topbar-right{display:flex;align-items:center;gap:12px}
+.topbar-right{display:flex;align-items:center;gap:8px}
 .course-switch,.filter-select{
   border:1px solid var(--line);background:var(--surface);color:var(--ink);
-  border-radius:8px;padding:7px 10px;font-size:12px;outline:none;cursor:pointer;
+  border-radius:7px;padding:5px 8px;font-size:11px;outline:none;cursor:pointer;
 }
+.topbar .badge{padding:2px 8px;font-size:10px}
 .course-switch:focus,.filter-select:focus{border-color:var(--blue)}
 .course-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
 .course-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px}
@@ -808,7 +814,7 @@ textarea.blank.essay:focus{background:#E6F1FB}
 .pdf-toolbar{
   display:flex;align-items:center;gap:7px;flex-wrap:wrap;background:var(--surface);
   border:1px solid var(--line);border-radius:var(--radius);padding:9px 12px;
-  margin-bottom:12px;position:sticky;top:72px;z-index:15;
+  margin-bottom:10px;position:sticky;top:var(--bar-offset);z-index:15;
 }
 .pdf-doc-name{font-size:13px;font-weight:600;color:var(--blue-dark);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdf-doc-size{font-weight:400;color:var(--faint);font-size:11px;margin-left:6px}
@@ -817,6 +823,7 @@ textarea.blank.essay:focus{background:#E6F1FB}
 .pdf-color{width:20px;height:20px;border-radius:50%;border:1px solid var(--line);cursor:pointer;padding:0}
 .pdf-color.on{outline:2px solid var(--blue);outline-offset:1px}
 .pdf-zoom{font-size:12px;color:var(--muted);min-width:42px;text-align:center}
+.pdf-font{font-size:11px;color:var(--muted);min-width:38px;text-align:center}
 .pdf-save-state{font-size:11px;color:var(--faint);min-width:58px}
 .pdf-save-state.dirty{color:var(--amber)}
 .pdf-save-state.ok{color:var(--green)}
@@ -865,8 +872,9 @@ textarea.blank.essay:focus{background:#E6F1FB}
 .pdf-workspace{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:14px;align-items:start;min-width:0}
 /* PDF lighter uses the whole monitor width instead of the 1120px reading
    column, so zoomed pages fit beside the notes panel on wide screens. */
-#app.app:has(.pdf-workspace){max-width:none}
-.pdf-notes-panel{position:sticky;top:70px;max-height:calc(100vh - 84px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+#app.app:has(.pdf-workspace){max-width:none;padding-top:8px}
+#app.app:has(.pdf-workspace) .page-head{display:none}
+.pdf-notes-panel{position:sticky;top:calc(var(--bar-offset) + 6px);max-height:calc(100vh - var(--bar-offset) - 18px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
 .pdf-notes-head{font-size:13px;font-weight:600;color:var(--blue-dark);margin-bottom:8px}
 .pdf-notes-head span{color:var(--muted);font-weight:400}
 .pdf-note-item{border-top:1px solid var(--line);padding:9px 0;cursor:pointer}
@@ -891,7 +899,9 @@ textarea.blank.essay:focus{background:#E6F1FB}
 }
 
 @media(max-width:860px){
-  .topbar{flex-wrap:wrap;height:auto;padding:10px 16px;gap:10px}
+  body{padding-top:0}
+  .topbar{position:static;flex-wrap:wrap;height:auto;padding:10px 16px;gap:10px;transform:none}
+  body.topbar-hidden .topbar{transform:none}
   .nav{order:3;width:100%;overflow-x:auto}
   .topbar-right{margin-left:auto}
   .app{padding:18px 14px 60px}

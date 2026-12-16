@@ -1457,6 +1457,37 @@ async function initAuth() {
   } catch (_) { /* ignore */ }
 }
 
+// The top navigation is compact and auto-hides to give PDF reading the full
+// viewport; moving the pointer to the very top edge brings it back.
+function initTopbarAutoHide() {
+  const bar = document.querySelector('.topbar');
+  if (!bar) return;
+  let timer = 0;
+  const show = () => {
+    clearTimeout(timer);
+    document.body.classList.remove('topbar-hidden');
+  };
+  const scheduleHide = (delay = 450) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (bar.contains(document.activeElement)) return;
+      document.body.classList.add('topbar-hidden');
+    }, delay);
+  };
+  document.addEventListener('mousemove', e => {
+    if (e.clientY <= 10) show();
+    else if (!bar.matches(':hover')) scheduleHide(500);
+  }, { passive: true });
+  bar.addEventListener('mouseenter', show);
+  bar.addEventListener('mouseleave', () => scheduleHide(250));
+  bar.addEventListener('focusin', show);
+  bar.addEventListener('focusout', e => {
+    if (!bar.contains(e.relatedTarget)) scheduleHide(800);
+  });
+  scheduleHide(1800);
+}
+
 window.addEventListener('hashchange', render);
+initTopbarAutoHide();
 render();
 initAuth();
