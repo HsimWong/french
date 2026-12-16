@@ -863,6 +863,9 @@ textarea.blank.essay:focus{background:#E6F1FB}
 .pdf-preview.preview-cover{background:rgba(255,255,255,.15);border-color:var(--amber)}
 .pdf-preview.preview-note{background:rgba(178,106,8,.15);border-color:var(--amber)}
 .pdf-workspace{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:14px;align-items:start;min-width:0}
+/* PDF lighter uses the whole monitor width instead of the 1120px reading
+   column, so zoomed pages fit beside the notes panel on wide screens. */
+#app.app:has(.pdf-workspace){max-width:none}
 .pdf-notes-panel{position:sticky;top:70px;max-height:calc(100vh - 84px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
 .pdf-notes-head{font-size:13px;font-weight:600;color:var(--blue-dark);margin-bottom:8px}
 .pdf-notes-head span{color:var(--muted);font-weight:400}
