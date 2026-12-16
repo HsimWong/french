@@ -766,14 +766,22 @@ async function changeZoom(app, delta) {
   const s = state;
   if (!s?.pdf) return;
   const host = app.querySelector('#pdf-pages');
-  // Anchor to the page at the top of the viewport so zoom never jumps to
-  // the last page when all page divs used to be rebuilt.
+  // Anchor to the page at the reading line so zoom keeps the same spot in the
+  // same page. host.getBoundingClientRect().top was used directly before, but
+  // it turns negative once the document is scrolled; every page then passed
+  // the skip test, page 1 became the anchor, and scrollY never moved while
+  // page heights changed — leaving the reader on a different page.
+  const top = Math.max(
+    0,
+    (host?.getBoundingClientRect().top || 0) + 4,
+    app.querySelector('.topbar')?.getBoundingClientRect().bottom || 0,
+    app.querySelector('.pdf-toolbar')?.getBoundingClientRect().bottom || 0,
+  );
   let anchor = null;
-  const top = (host?.getBoundingClientRect().top || 0);
   for (const el of app.querySelectorAll('.pdf-page')) {
     const r = el.getBoundingClientRect();
-    if (r.bottom <= top + 4) continue;
-    anchor = { num: Number(el.dataset.page), ratio: Math.max(0, Math.min(1, (top + 4 - r.top) / Math.max(1, r.height))) };
+    if (r.bottom <= top) continue;
+    anchor = { num: Number(el.dataset.page), ratio: Math.max(0, Math.min(1, (top - r.top) / Math.max(1, r.height))) };
     break;
   }
   const next = Math.max(0.7, Math.min(2.2, Math.round((s.scale + delta) * 100) / 100));
@@ -793,7 +801,7 @@ async function changeZoom(app, delta) {
     const el = [...app.querySelectorAll('.pdf-page')].find(x => Number(x.dataset.page) === anchor.num);
     if (el) {
       const r = el.getBoundingClientRect();
-      window.scrollBy(0, r.top + r.height * anchor.ratio - top - 4);
+      window.scrollBy(0, r.top + r.height * anchor.ratio - top);
     }
   }
   paintMarks(app);
