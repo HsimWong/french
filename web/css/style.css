@@ -833,10 +833,10 @@ textarea.blank.essay:focus{background:#E6F1FB}
 .pdf-recent-name{color:var(--blue);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdf-recent-meta{color:var(--faint);white-space:nowrap}
 
-.pdf-pages{display:flex;flex-direction:column;align-items:center;gap:18px;overflow-x:auto;padding:4px}
-.pdf-page{width:max-content;max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px;box-shadow:0 1px 5px rgba(20,40,70,.08)}
+.pdf-pages{display:flex;flex-direction:column;align-items:flex-start;gap:18px;overflow-x:auto;padding:4px;min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+.pdf-page{width:max-content;max-width:none;flex:0 0 auto;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px;box-shadow:0 1px 5px rgba(20,40,70,.08)}
 .pdf-page-head{font-size:11px;color:var(--faint);margin-bottom:6px;text-align:center}
-.pdf-surface{position:relative;width:max-content;max-width:100%;background:#fff;line-height:0;user-select:none}
+.pdf-surface{position:relative;width:max-content;max-width:none;background:#fff;line-height:0;user-select:none}
 .pdf-surface canvas{display:block;max-width:none}
 .pdf-overlay{position:absolute;inset:0;cursor:crosshair;touch-action:none;z-index:2}
 .pdf-page:not(.rendered) .pdf-overlay{pointer-events:none}
@@ -862,7 +862,7 @@ textarea.blank.essay:focus{background:#E6F1FB}
 .pdf-preview{position:absolute;pointer-events:none;border:1px dashed var(--blue);background:rgba(24,95,165,.12)}
 .pdf-preview.preview-cover{background:rgba(255,255,255,.15);border-color:var(--amber)}
 .pdf-preview.preview-note{background:rgba(178,106,8,.15);border-color:var(--amber)}
-.pdf-workspace{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:14px;align-items:start}
+.pdf-workspace{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:14px;align-items:start;min-width:0}
 .pdf-notes-panel{position:sticky;top:70px;max-height:calc(100vh - 84px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
 .pdf-notes-head{font-size:13px;font-weight:600;color:var(--blue-dark);margin-bottom:8px}
 .pdf-notes-head span{color:var(--muted);font-weight:400}
