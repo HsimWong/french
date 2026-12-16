@@ -119,6 +119,7 @@ function notesPanelHTML(s) {
             <button type="button" class="btn btn-sm btn-danger" data-pdf-note-del="${esc(o.id)}">删除</button>
           </span>
         </div>
+        <div class="pdf-note-preview">${esc((o.text || '').replace(/\s+/g, ' ').trim()) || '（空批注）'}</div>
         <textarea rows="3" data-pdf-note-text="${esc(o.id)}" placeholder="写点笔记…">${esc(o.text || '')}</textarea>
       </div>`).join('') : '<div class="pdf-note-empty">用“批注”工具框选区域，页面上会高亮该区域并标号，文字在这里编辑，并进入笔记汇总。</div>'}</div>
   </aside>`;
@@ -254,7 +255,7 @@ async function loadDocument(app) {
     const pos = readSavedPosition(s.doc.id);
     if (s.focusNote) {
       const o = s.overlays.find(x => x.id === s.focusNote);
-      if (o) startPage = o.page;
+      if (o) { startPage = o.page; s.selectedNote = o.id; }
     } else if (pos.page > 0) {
       startPage = pos.page;
     } else {
@@ -435,9 +436,9 @@ function focusNoteInPanel(app, overlayID) {
   const panel = app.querySelector('.pdf-notes-panel');
   const item = input.closest('.pdf-note-item');
   if (!panel || !item) return;
-  const pr = panel.getBoundingClientRect();
   const ir = item.getBoundingClientRect();
-  if (ir.top < pr.top + 8 || ir.bottom > pr.bottom - 8) panel.scrollTop += ir.top - pr.top - 8;
+  // Centre the selected note box on the screen midline.
+  panel.scrollTop += (ir.top + ir.height / 2) - window.innerHeight / 2;
 }
 
 // As the reader scrolls the PDF, keep the right-side notes in step with the
@@ -460,31 +461,68 @@ function visiblePage(app, line) {
   return best || Number(pages[0].dataset.page);
 }
 
+function selectNote(app, overlayID, focusPanel = false) {
+  if (!state) return;
+  state.selectedNote = overlayID || null;
+  syncNotesToVisiblePage(app);
+  if (focusPanel && overlayID) focusNoteInPanel(app, overlayID);
+}
+
 function syncNotesToVisiblePage(app) {
   if (!state?.pdf) return;
   const panel = app.querySelector('.pdf-notes-panel');
   if (!panel) return;
-  // Only pause while the user is actively typing in the panel, and resume
-  // shortly after — a lingering focus must not disable syncing forever.
   const active = document.activeElement;
-  if (active && panel.contains(active) && active.tagName === 'TEXTAREA'
-      && Date.now() - (state.lastNoteInputAt || 0) < 1500) return;
+  const typing = active && panel.contains(active) && active.tagName === 'TEXTAREA';
   const items = [...panel.querySelectorAll('.pdf-note-item')];
   if (!items.length) return;
-  const page = visiblePage(app, 64 + window.innerHeight * 0.22);
-  if (!page) return;
-  // Prefer a note on the current page, else the nearest note by page number,
-  // so the panel still follows along on pages that have no annotations.
-  let onPage = items.find(el => Number(el.dataset.page) === page);
-  if (!onPage) {
-    onPage = items.reduce((best, el) =>
-      Math.abs(Number(el.dataset.page) - page) < Math.abs(Number(best.dataset.page) - page) ? el : best,
-      items[0]);
+
+  let expandedID = null;
+  let selected = null;
+  if (state.selectedNote) {
+    selected = items.find(el => el.dataset.noteOverlay === state.selectedNote) || null;
+    if (selected) {
+      expandedID = state.selectedNote;
+    } else {
+      state.selectedNote = null;
+    }
   }
-  items.forEach(el => el.classList.toggle('active', el === onPage));
-  const pr = panel.getBoundingClientRect();
-  const ir = onPage.getBoundingClientRect();
-  if (ir.top < pr.top + 8 || ir.bottom > pr.bottom - 8) panel.scrollTop += ir.top - pr.top - 8;
+  if (!selected) {
+    // No pinned selection: expand only the annotation whose on-page marker
+    // sits closest to the viewport's vertical centre line.
+    const mid = window.innerHeight / 2;
+    let bestDist = Infinity;
+    for (const el of app.querySelectorAll('.pdf-mark[data-mark]')) {
+      const o = state.overlays.find(x => x.id === el.dataset.mark);
+      if (o?.type !== 'note') continue;
+      const r = el.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight) continue;
+      const dist = Math.abs((r.top + r.bottom) / 2 - mid);
+      if (dist < bestDist) { bestDist = dist; expandedID = el.dataset.mark; }
+    }
+  }
+
+  const prevExpanded = state.expandedNote;
+  state.expandedNote = expandedID;
+  items.forEach(el => {
+    const isExpanded = el.dataset.noteOverlay === expandedID;
+    el.classList.toggle('expanded', isExpanded);
+    el.classList.toggle('active', isExpanded);
+  });
+  if (expandedID) {
+    const area = items.find(el => el.dataset.noteOverlay === expandedID)?.querySelector('textarea');
+    if (area) {
+      area.style.height = 'auto';
+      area.style.height = `${Math.max(60, area.scrollHeight)}px`;
+    }
+  }
+  if (expandedID && expandedID !== prevExpanded && !typing) {
+    const item = items.find(el => el.dataset.noteOverlay === expandedID);
+    if (item) {
+      const ir = item.getBoundingClientRect();
+      panel.scrollTop += (ir.top + ir.height / 2) - window.innerHeight / 2;
+    }
+  }
 }
 
 function bindSurface(app, el, pageNo) {
@@ -545,8 +583,10 @@ function bindSurface(app, el, pageNo) {
       if (input) input.focus();
     }
     if (s.mode === 'note') {
-      // Show the right-side annotation area immediately, even if the note row
-      // is still being created.
+      // Pin the freshly created note so it stays expanded while the user
+      // writes it, and show the right-side annotation area immediately.
+      s.selectedNote = o.id;
+      s.annotationMadeAt = Date.now();
       renderNotesPanel(app);
       focusNoteInPanel(app, o.id);
       try {
@@ -624,6 +664,11 @@ function bindApp(app) {
     });
   }, { passive: true });
   window.addEventListener('resize', () => updateHScroll(app), { passive: true });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && state?.selectedNote) {
+      selectNote(app, null);
+    }
+  });
   let coverDrag = null;
   app.addEventListener('pointerdown', e => {
     const handle = e.target.closest('[data-cover-drag]');
@@ -674,13 +719,13 @@ function bindApp(app) {
     const jump = e.target.closest('[data-pdf-note-jump]');
     if (jump) {
       const o = s.overlays.find(x => x.id === jump.dataset.pdfNoteJump);
-      if (o) focusOverlay(app, o);
+      if (o) { selectNote(app, o.id); focusOverlay(app, o); }
       return;
     }
     // Clicking the number badge on the page scrolls to its note in the panel.
     const badge = e.target.closest('[data-pdf-note-focus]');
     if (badge) {
-      focusNoteInPanel(app, badge.dataset.pdfNoteFocus);
+      selectNote(app, badge.dataset.pdfNoteFocus, true);
       return;
     }
     const noteDel = e.target.closest('[data-pdf-note-del]');
@@ -695,6 +740,11 @@ function bindApp(app) {
       paintMarks(app);
       renderNotesPanel(app);
       scheduleSave(app);
+      return;
+    }
+    const noteItem = e.target.closest('.pdf-note-item');
+    if (noteItem) {
+      selectNote(app, noteItem.dataset.noteOverlay, true);
       return;
     }
     const del = e.target.closest('[data-mark-del]');
@@ -717,7 +767,7 @@ function bindApp(app) {
         ? app.querySelector(`[data-cover-text="${o.id}"]`)
         : null;
       if (input) { input.focus(); input.scrollIntoView({ block: 'nearest' }); return; }
-      if (o?.type === 'note') { focusNoteInPanel(app, o.id); return; }
+      if (o?.type === 'note') { selectNote(app, o.id, true); return; }
       if (!o) return;
       const text = prompt('修改内容：', o.text || '');
       if (text === null) return;
@@ -737,6 +787,18 @@ function bindApp(app) {
     }
     if (action === 'choose' || action === 'change') {
       app.querySelector('#pdf-file')?.click();
+      return;
+    }
+    // Clicking a note region on the page selects it (pins it expanded in the
+    // right panel). Clicking blank page space releases the selection.
+    const noteMark = e.target.closest('.pdf-mark.pdf-note-region');
+    if (noteMark) {
+      selectNote(app, noteMark.dataset.mark, true);
+      return;
+    }
+    if (s.selectedNote && e.target.closest('.pdf-overlay')
+        && Date.now() - (s.annotationMadeAt || 0) > 300) {
+      selectNote(app, null);
     }
   });
   app.addEventListener('input', e => {
@@ -755,6 +817,10 @@ function bindApp(app) {
       const text = note.value.slice(0, 4000);
       const o = s.overlays.find(x => x.id === oid);
       if (o) o.text = text;
+      const preview = note.closest('.pdf-note-item')?.querySelector('.pdf-note-preview');
+      if (preview) preview.textContent = text.replace(/\s+/g, ' ').trim() || '（空批注）';
+      note.style.height = 'auto';
+      note.style.height = `${Math.max(60, note.scrollHeight)}px`;
       const timers = noteTimers();
       clearTimeout(timers.get(oid));
       timers.set(oid, setTimeout(() => saveNoteText(oid, text), 600));
@@ -947,6 +1013,7 @@ export async function renderPDFLighter(app, docId, focusNote = null) {
       docId: docId || null, doc: null, pdf: null, overlays: [], notes: [],
       mode: 'browse', color: COLORS[0], scale: 1.25, observer: null,
       pageTasks: new Map(), noteSaveTimers: new Map(), focusNote,
+      selectedNote: null, expandedNote: null,
       dirty: false, saveTimer: 0,
     };
   } else if (focusNote) {
