@@ -209,6 +209,8 @@ func migrate(db *sql.DB) error {
 	}
 	if err = addColumns(db, "homework_doc", []struct{ name, ddl string }{
 		{"kind", "ALTER TABLE homework_doc ADD COLUMN kind TEXT NOT NULL DEFAULT 'homework'"},
+		{"doc_type", "ALTER TABLE homework_doc ADD COLUMN doc_type TEXT NOT NULL DEFAULT 'writing'"},
+		{"answer", "ALTER TABLE homework_doc ADD COLUMN answer TEXT NOT NULL DEFAULT ''"},
 	}); err != nil {
 		return err
 	}

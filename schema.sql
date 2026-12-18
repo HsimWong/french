@@ -264,6 +264,10 @@ CREATE TABLE IF NOT EXISTS homework_doc (
   -- 'homework' (作业) or 'lesson' (课文笔记); the two share every route and
   -- media file, only the list is filtered by kind.
   kind        TEXT NOT NULL DEFAULT 'homework',
+  -- 'writing' (写作) or 'dictation' (听写); dictation rows carry the
+  -- expected text in `answer` so the reading page can check char by char.
+  doc_type    TEXT NOT NULL DEFAULT 'writing',
+  answer      TEXT NOT NULL DEFAULT '',
   created_at  TEXT NOT NULL,
   updated_at  TEXT NOT NULL
 );

@@ -77,6 +77,16 @@ func homeworkKind(kind string) string {
 	return "homework"
 }
 
+// homeworkDocType keeps old rows (and clients that omit the field) in the
+// original writing mode; only an explicit "dictation" switches on the answer
+// checker.
+func homeworkDocType(t string) string {
+	if strings.TrimSpace(t) == "dictation" {
+		return "dictation"
+	}
+	return "writing"
+}
+
 func randomHomeworkName(ext string) (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -95,6 +105,8 @@ func registerHomeworkRoutes(mux *http.ServeMux, db *sql.DB) {
 			Name     string `json:"name"`
 			Markdown string `json:"markdown"`
 			Kind     string `json:"kind"`
+			DocType  string `json:"doc_type"`
+			Answer   string `json:"answer"`
 		}
 		if err := readJSON(r, &in); err != nil {
 			writeErr(w, 400, "请求格式错误")
@@ -112,20 +124,25 @@ func registerHomeworkRoutes(mux *http.ServeMux, db *sql.DB) {
 			name = string([]rune(name)[:120])
 		}
 		kind := homeworkKind(in.Kind)
+		docType := homeworkDocType(in.DocType)
+		if len(in.Answer) > 4<<20 {
+			writeErr(w, 400, "正确答案不能超过 4 MB")
+			return
+		}
 		now := time.Now().UTC().Format(time.RFC3339)
-		res, err := db.Exec(`INSERT INTO homework_doc(name, markdown, kind, created_at, updated_at) VALUES(?,?,?,?,?)`,
-			name, in.Markdown, kind, now, now)
+		res, err := db.Exec(`INSERT INTO homework_doc(name, markdown, kind, doc_type, answer, created_at, updated_at) VALUES(?,?,?,?,?,?,?)`,
+			name, in.Markdown, kind, docType, in.Answer, now, now)
 		if err != nil {
 			writeErr(w, 500, err.Error())
 			return
 		}
 		id, _ := res.LastInsertId()
-		writeJSON(w, 201, map[string]any{"id": id, "name": name, "kind": kind})
+		writeJSON(w, 201, map[string]any{"id": id, "name": name, "kind": kind, "doc_type": docType})
 	})
 
 	mux.HandleFunc("GET /api/homework/list", func(w http.ResponseWriter, r *http.Request) {
 		kind := homeworkKind(r.URL.Query().Get("kind"))
-		rows, err := db.Query(`SELECT id, name, length(markdown), created_at, updated_at FROM homework_doc WHERE kind=? ORDER BY updated_at DESC, id DESC LIMIT 100`, kind)
+		rows, err := db.Query(`SELECT id, name, length(markdown), doc_type, created_at, updated_at FROM homework_doc WHERE kind=? ORDER BY updated_at DESC, id DESC LIMIT 100`, kind)
 		if err != nil {
 			writeErr(w, 500, err.Error())
 			return
@@ -134,14 +151,14 @@ func registerHomeworkRoutes(mux *http.ServeMux, db *sql.DB) {
 		list := []map[string]any{}
 		for rows.Next() {
 			var id int64
-			var name, created, updated string
+			var name, docType, created, updated string
 			var size int
-			if err = rows.Scan(&id, &name, &size, &created, &updated); err != nil {
+			if err = rows.Scan(&id, &name, &size, &docType, &created, &updated); err != nil {
 				writeErr(w, 500, err.Error())
 				return
 			}
 			list = append(list, map[string]any{
-				"id": id, "name": name, "size": size,
+				"id": id, "name": name, "size": size, "doc_type": docType,
 				"created_at": created, "updated_at": updated,
 			})
 		}
@@ -154,14 +171,15 @@ func registerHomeworkRoutes(mux *http.ServeMux, db *sql.DB) {
 			writeErr(w, 400, err.Error())
 			return
 		}
-		var name, markdown, created, updated string
-		if err = db.QueryRow(`SELECT name, markdown, created_at, updated_at FROM homework_doc WHERE id=?`, id).
-			Scan(&name, &markdown, &created, &updated); err != nil {
+		var name, markdown, docType, answer, created, updated string
+		if err = db.QueryRow(`SELECT name, markdown, doc_type, answer, created_at, updated_at FROM homework_doc WHERE id=?`, id).
+			Scan(&name, &markdown, &docType, &answer, &created, &updated); err != nil {
 			writeErrHTTP(w, err)
 			return
 		}
 		writeJSON(w, 200, map[string]any{
 			"id": id, "name": name, "markdown": markdown,
+			"doc_type": docType, "answer": answer,
 			"created_at": created, "updated_at": updated,
 		})
 	})
@@ -175,13 +193,15 @@ func registerHomeworkRoutes(mux *http.ServeMux, db *sql.DB) {
 		var in struct {
 			Name     *string `json:"name"`
 			Markdown *string `json:"markdown"`
+			DocType  *string `json:"doc_type"`
+			Answer   *string `json:"answer"`
 		}
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20))
 		if err = dec.Decode(&in); err != nil {
 			writeErr(w, 400, "文档内容过大或格式错误")
 			return
 		}
-		if in.Name == nil && in.Markdown == nil {
+		if in.Name == nil && in.Markdown == nil && in.DocType == nil && in.Answer == nil {
 			writeErr(w, 400, "没有要保存的内容")
 			return
 		}
@@ -189,16 +209,31 @@ func registerHomeworkRoutes(mux *http.ServeMux, db *sql.DB) {
 			writeErr(w, 400, "单个文档不能超过 4 MB")
 			return
 		}
-		now := time.Now().UTC().Format(time.RFC3339)
-		var res sql.Result
-		if in.Name != nil && in.Markdown != nil {
-			res, err = db.Exec(`UPDATE homework_doc SET name=?, markdown=?, updated_at=? WHERE id=?`,
-				*in.Name, *in.Markdown, now, id)
-		} else if in.Name != nil {
-			res, err = db.Exec(`UPDATE homework_doc SET name=?, updated_at=? WHERE id=?`, *in.Name, now, id)
-		} else {
-			res, err = db.Exec(`UPDATE homework_doc SET markdown=?, updated_at=? WHERE id=?`, *in.Markdown, now, id)
+		if in.Answer != nil && len(*in.Answer) > 4<<20 {
+			writeErr(w, 400, "正确答案不能超过 4 MB")
+			return
 		}
+		now := time.Now().UTC().Format(time.RFC3339)
+		sets := []string{"updated_at=?"}
+		args := []any{now}
+		if in.Name != nil {
+			sets = append(sets, "name=?")
+			args = append(args, *in.Name)
+		}
+		if in.Markdown != nil {
+			sets = append(sets, "markdown=?")
+			args = append(args, *in.Markdown)
+		}
+		if in.DocType != nil {
+			sets = append(sets, "doc_type=?")
+			args = append(args, homeworkDocType(*in.DocType))
+		}
+		if in.Answer != nil {
+			sets = append(sets, "answer=?")
+			args = append(args, *in.Answer)
+		}
+		args = append(args, id)
+		res, err := db.Exec(`UPDATE homework_doc SET `+strings.Join(sets, ", ")+` WHERE id=?`, args...)
 		if err != nil {
 			writeErr(w, 500, err.Error())
 			return

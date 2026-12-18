@@ -144,7 +144,8 @@ func TestHomeworkKindIsolation(t *testing.T) {
 	// migrate() add it.
 	if _, err = db.Exec(`CREATE TABLE homework_doc (
 		id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
-		markdown TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`); err != nil {
+		markdown TEXT NOT NULL DEFAULT '', doc_type TEXT NOT NULL DEFAULT 'writing',
+		answer TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`); err != nil {
 		t.Fatal(err)
 	}
 	if err = addColumns(db, "homework_doc", []struct{ name, ddl string }{
@@ -207,6 +208,12 @@ func TestSchemaSQLRunsOnLegacyHomeworkDoc(t *testing.T) {
 	if _, err = db.Exec(`ALTER TABLE homework_doc DROP COLUMN kind;`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = db.Exec(`ALTER TABLE homework_doc DROP COLUMN doc_type;`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`ALTER TABLE homework_doc DROP COLUMN answer;`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = db.Exec(schemaSQL); err != nil {
 		t.Fatalf("schema on legacy db: %v", err)
 	}
@@ -217,11 +224,96 @@ func TestSchemaSQLRunsOnLegacyHomeworkDoc(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cols["kind"] {
-		t.Fatal("kind column missing after migrate")
+	if !cols["kind"] || !cols["doc_type"] || !cols["answer"] {
+		t.Fatalf("columns missing after migrate: %v", cols)
 	}
 	var name string
 	if err = db.QueryRow(`SELECT name FROM sqlite_master WHERE type='index' AND name='idx_homework_doc_kind'`).Scan(&name); err != nil {
 		t.Fatalf("kind index missing after migrate: %v", err)
+	}
+}
+
+// Dictation documents carry a correct answer that the reading page compares
+// against the learner's typing. Old clients omitting doc_type stay in writing
+// mode, and a partial PUT (e.g. just the answer) must not clear other fields.
+func TestHomeworkDictationFields(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "hw.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec(schemaSQL); err != nil {
+		t.Fatal(err)
+	}
+	if err = migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	registerHomeworkRoutes(mux, db)
+
+	post := func(body string) int64 {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", "/api/homework", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		mux.ServeHTTP(rr, req)
+		if rr.Code != 201 {
+			t.Fatalf("create: %d %s", rr.Code, rr.Body.String())
+		}
+		var r struct{ ID int64 `json:"id"` }
+		if err = json.Unmarshal(rr.Body.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		return r.ID
+	}
+	get := func(id int64) map[string]any {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, httptest.NewRequest("GET", "/api/homework/"+strconv.FormatInt(id, 10), nil))
+		if rr.Code != 200 {
+			t.Fatalf("read: %d %s", rr.Code, rr.Body.String())
+		}
+		var d map[string]any
+		if err = json.Unmarshal(rr.Body.Bytes(), &d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+
+	dictID := post(`{"name":"Dictee","markdown":"!audio[音频](api/homework/media/1)","doc_type":"dictation","answer":"Il fait beau."}`)
+	if d := get(dictID); d["doc_type"] != "dictation" || d["answer"] != "Il fait beau." {
+		t.Fatalf("dictation fields lost: %v", d)
+	}
+	writeID := post(`{"name":"Essay","markdown":"Bonjour"}`)
+	if d := get(writeID); d["doc_type"] != "writing" || d["answer"] != "" {
+		t.Fatalf("legacy default must be writing: %v", d)
+	}
+
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest("PUT", "/api/homework/"+strconv.FormatInt(dictID, 10),
+		strings.NewReader(`{"answer":"Il fait beau aujourd'hui."}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("answer-only save: %d %s", rr.Code, rr.Body.String())
+	}
+	d := get(dictID)
+	if d["answer"] != "Il fait beau aujourd'hui." || d["markdown"] != "!audio[音频](api/homework/media/1)" {
+		t.Fatalf("partial save clobbered other fields: %v", d)
+	}
+
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest("GET", "/api/homework/list", nil))
+	if !bytes.Contains(rr.Body.Bytes(), []byte(`"doc_type":"dictation"`)) {
+		t.Fatalf("list missing doc_type: %s", rr.Body.String())
+	}
+
+	rr = httptest.NewRecorder()
+	req = httptest.NewRequest("PUT", "/api/homework/"+strconv.FormatInt(dictID, 10),
+		strings.NewReader(`{"doc_type":"writing"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(rr, req)
+	if rr.Code != 200 || get(dictID)["doc_type"] != "writing" {
+		t.Fatalf("type switch failed: %d %s", rr.Code, rr.Body.String())
 	}
 }
