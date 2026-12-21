@@ -1,0 +1,427 @@
+{
+  "date": "2026-12-21",
+  "title": "副代词 en / y 与泛指代词（据 12 月 19–20 日 PDF 笔记）",
+  "questions": [
+    {
+      "type": "choice",
+      "prompt": "Vous venez de Paris ? — Oui, j'___ viens.",
+      "options": ["en", "y", "lui", "les"],
+      "answer": "en",
+      "hint": "笔记：en 代替作状语的 de + 名词，表示来源「从哪里」。venir de Paris → en viens。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je reviens de la banque. → J'___ reviens.",
+      "answer": "en",
+      "hint": "revenir de + 地点中的 de + 名词用 en 代替，放在动词前。"
+    },
+    {
+      "type": "choice",
+      "prompt": "Tu parles de ce livre ? — Oui, j'___ parle souvent.",
+      "options": ["en", "y", "le", "lui"],
+      "answer": "en",
+      "hint": "parler de qch 中的 de + 事物用 en；不能用 le（那是直接宾语）。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Elle a besoin d'argent. → Elle ___ a besoin.",
+      "answer": "en",
+      "hint": "avoir besoin de qch 固定用 en 代替 de + 名词。"
+    },
+    {
+      "type": "choice",
+      "prompt": "Il est malade de chagrin. → Il ___ est malade.",
+      "options": ["en", "y", "lui", "les"],
+      "answer": "en",
+      "hint": "笔记提到 de + 名词可作原因状语；de chagrin 用 en 代替。"
+    },
+    {
+      "type": "translate",
+      "prompt": "他来自中国，我昨天收到了他的一封信。",
+      "answer": "Il vient de Chine et j'en ai reçu une lettre hier.",
+      "hint": "venir de Chine 与 recevoir une lettre de lui 中的 de + 名词都用 en；复合时态里 en 放在助动词 ai 前。"
+    },
+    {
+      "type": "choice",
+      "prompt": "Tu vas à la gare ? — Oui, j'___ vais.",
+      "options": ["y", "en", "lui", "les"],
+      "answer": "y",
+      "hint": "笔记：à + 地点（prep + lieu）用 y；aller à la gare → y vais。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je n'arrive pas à comprendre cet exercice. → Je n'___ arrive pas.",
+      "answer": "y",
+      "hint": "arriver à qch 中的 à + 事物用 y。"
+    },
+    {
+      "type": "choice",
+      "prompt": "Tu penses à ton examen ? — Oui, j'___ pense.",
+      "options": ["y", "en", "lui", "les"],
+      "answer": "y",
+      "hint": "à + 事物（examen）用 y；只有 à + 人时才另考虑 COI 或重读代词。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Il s'intéresse à la politique. → Il s'___ intéresse.",
+      "answer": "y",
+      "hint": "s'intéresser à qch 用 y 代替 à + 事物。"
+    },
+    {
+      "type": "choice",
+      "prompt": "Tu te souviens de cette journée ? — Oui, je m'___ souviens.",
+      "options": ["en", "y", "la", "lui"],
+      "answer": "en",
+      "hint": "se souvenir de qch 用 en；与 à + 事物用 y 形成对照。"
+    },
+    {
+      "type": "choice",
+      "prompt": "Il est fier de son fils ? — Oui, il ___ est fier.",
+      "options": ["en", "y", "le", "lui"],
+      "answer": "en",
+      "hint": "être fier de qn/qch 用 en；注意这里 de 后即使是人，也用 en。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Elle est allée au marché ? — Oui, elle ___ est allée.",
+      "answer": "y",
+      "hint": "au = à + le，地点用 y；复合时态 y 放在助动词 est 前。"
+    },
+    {
+      "type": "choice",
+      "prompt": "笔记说：除 de 以外，其他介词 + 事物通常用哪个副代词？",
+      "options": ["y", "en", "lui", "les"],
+      "answer": "y",
+      "hint": "原文：除了 de 以外其他的介词用 y，de 用 en 代。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Vous venez de Paris ? — Oui, j'___ viens.",
+      "answer": "en",
+      "hint": "来源 de Paris → en。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Vous allez à Paris ? — Oui, j'___ vais.",
+      "answer": "y",
+      "hint": "目的地 à Paris → y。和上一题对照记忆：de → en，à → y。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je pense à ce problème. → Je ___ pense.",
+      "answer": "y",
+      "hint": "简单时态：副代词放在相关动词前。"
+    },
+    {
+      "type": "fill",
+      "prompt": "J'ai pensé à ce problème. → J'___ ai pensé.",
+      "answer": "y",
+      "hint": "笔记：复合时态（助动词 + 动词）放在助动词前。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je n'ai pas pensé à ce problème. → Je n'___ ai pas pensé.",
+      "answer": "y",
+      "hint": "笔记：复合时态否定为 ne + 助动词 + pas；y 仍在助动词前。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Elle n'est pas allée à la gare. → Elle n'___ est pas allée.",
+      "answer": "y",
+      "hint": "笔记特意提醒 elle 的变位是 est，不是 « elle n'y est pas allée » 写成别的变位。"
+    },
+    {
+      "type": "choice",
+      "prompt": "选出符合笔记语序的正确句子。",
+      "options": ["Je n'y pas suis allé.", "Je n'y suis pas allé.", "Je ne y suis pas allé.", "Je n'en suis pas allé."],
+      "answer": "Je n'y suis pas allé.",
+      "hint": "ne 在助动词前，pas 在助动词后，y 紧贴助动词之前。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Il a parlé de son voyage. → Il ___ a parlé.",
+      "answer": "en",
+      "hint": "de son voyage → en；复合时态放在助动词 a 前。"
+    },
+    {
+      "type": "choice",
+      "prompt": "Tu fais attention à Marie ? — Oui, tu fais attention ___.",
+      "options": ["à elle", "elle", "lui", "y"],
+      "answer": "à elle",
+      "hint": "笔记：faire attention à qn 属例外，用 à + 重读人称代词，不用 COI lui。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je pense à Paul. → Je pense à ___.",
+      "answer": "lui",
+      "hint": "笔记：penser à qn 也属 à + 重读代词例外，Paul → lui。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je songe à Marie. → Je songe à ___.",
+      "answer": "elle",
+      "hint": "笔记列出 songer à qn 为例外，用 à + 重读代词 elle。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je rêve à Paul. → Je rêve à ___.",
+      "answer": "lui",
+      "hint": "笔记列出 rêver à qn 为例外，用 à + 重读代词 lui。"
+    },
+    {
+      "type": "choice",
+      "prompt": "J'écris à mes amis. → Je ___ écris.",
+      "options": ["leur", "eux", "y", "en"],
+      "answer": "leur",
+      "hint": "普通 à + qn 用 COI：me/te/lui/nous/vous/leur；mes amis → leur。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je parle à mes parents. → Je ___ parle.",
+      "answer": "leur",
+      "hint": "parler à qn 是普通 à + qn，用 COI leur。"
+    },
+    {
+      "type": "choice",
+      "prompt": "COI 形式中，对应 « nous » 的是哪一个？",
+      "options": ["nous", "le", "les", "en"],
+      "answer": "nous",
+      "hint": "笔记：COI = me te lui nous vous leur。"
+    },
+    {
+      "type": "choice",
+      "prompt": "COD 形式中，对应第三人称复数直接宾语的是哪一个？",
+      "options": ["les", "lui", "leur", "en"],
+      "answer": "les",
+      "hint": "笔记：COD = me te le/la nous vous les。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je pense ___ toi.",
+      "answer": "à",
+      "hint": "penser à qn 中的介词是 à，笔记多次强调。"
+    },
+    {
+      "type": "choice",
+      "prompt": "笔记中 « s'arrêter » 的意思最接近哪一个？",
+      "options": ["阻止自己（停止做某事）", "到达", "记住", "害怕"],
+      "answer": "阻止自己（停止做某事）",
+      "hint": "原文：s'arrêter 阻止自己；常见搭配 s'arrêter de + 动词。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Il s'arrête ___ parler.",
+      "answer": "de",
+      "hint": "s'arrêter de + 动词 = 停止做某事。"
+    },
+    {
+      "type": "choice",
+      "prompt": "On ___ français au Canada.",
+      "options": ["parle", "parlent", "parles", "parlons"],
+      "answer": "parle",
+      "hint": "笔记：on 作主语时动词用第三人称单数，即使意思是 nous/people。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Nous mangeons. → On ___ .",
+      "answer": "mange",
+      "hint": "on 可代替 nous，但动词仍变位为第三人称单数：on mange。"
+    },
+    {
+      "type": "translate",
+      "prompt": "人们说日语。",
+      "answer": "On parle japonais.",
+      "hint": "on = people，动词用第三人称单数 parle。"
+    },
+    {
+      "type": "translate",
+      "prompt": "我以为有人敲门了。",
+      "answer": "Je crois qu'on a frappé à la porte.",
+      "hint": "笔记例句：on 表示未知的人，复合时态用 on a frappé。"
+    },
+    {
+      "type": "fill",
+      "prompt": "On a envie de rester chez ___.",
+      "answer": "soi",
+      "hint": "笔记例句：On a envie de rester chez soi；chez soi = 在自己家。"
+    },
+    {
+      "type": "choice",
+      "prompt": "___ ne veut sortir.",
+      "options": ["Personne", "Rien", "Quelqu'un", "Quelque chose"],
+      "answer": "Personne",
+      "hint": "笔记：personne ne + verbe = nobody。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Il n'y a ___ dans la classe.",
+      "answer": "personne",
+      "hint": "固定结构 ne...personne = nobody；personne 放在动词后。"
+    },
+    {
+      "type": "choice",
+      "prompt": "选出符合笔记的正确句子。",
+      "options": ["Il n'y a pas personne ici.", "Il n'y a pas de personne ici.", "Il n'y a personne pas ici.", "Il n'y a pas ni personne ici."],
+      "answer": "Il n'y a pas de personne ici.",
+      "hint": "笔记：Il n'y a pas personne 错；Il n'y a pas de personne 是正确绝对否定。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Il ne parle ___ pendant le week-end.",
+      "answer": "à personne",
+      "hint": "笔记：parler à qn de qch → ne parler à personne。"
+    },
+    {
+      "type": "choice",
+      "prompt": "Vous ne craignez ___ .",
+      "options": ["personne", "rien", "quelqu'un", "quelque chose"],
+      "answer": "personne",
+      "hint": "craindre qn；ne...personne 自带宾语，表示「谁也不怕」。"
+    },
+    {
+      "type": "translate",
+      "prompt": "没人想在冬天走路。",
+      "answer": "Personne ne veut marcher pendant l'hiver.",
+      "hint": "笔记例句：Personne ne marche pendant l'hiver；此处用 personne ne + verbe。"
+    },
+    {
+      "type": "choice",
+      "prompt": "Y a-t-il ici ___ qui parle anglais ?",
+      "options": ["personne", "quelqu'un", "rien", "quelque chose"],
+      "answer": "personne",
+      "hint": "笔记：疑问句中 personne 可表示 anybody。"
+    },
+    {
+      "type": "fill",
+      "prompt": "There is no person here. → Il n'y a ___ ici.",
+      "answer": "personne",
+      "hint": "no person = ne...personne，不用 pas de。"
+    },
+    {
+      "type": "fill",
+      "prompt": "There is not any person here. → Il n'y a pas ___ personne ici.",
+      "answer": "de",
+      "hint": "not any + 名词 = pas de + 名词；笔记称绝对否定结构。"
+    },
+    {
+      "type": "choice",
+      "prompt": "选出笔记明确判为错误的句子。",
+      "options": ["Il n'y a personne ici.", "Il n'y a pas de personne ici.", "Il n'y a pas personne ici.", "Il n'y a pas de personnes ici."],
+      "answer": "Il n'y a pas personne ici.",
+      "hint": "原文：There is not no person = Il n'y a pas personne，是错误双重否定。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Il reste là sans ___ dire.",
+      "answer": "rien",
+      "hint": "笔记例句：sans rien dire = 什么也不说。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je ne pense à ___ .",
+      "answer": "rien",
+      "hint": "笔记例句：ne...rien = nothing / not anything。"
+    },
+    {
+      "type": "choice",
+      "prompt": "___ ne m'intéresse.",
+      "options": ["Rien", "Personne", "Quelque chose", "Quelqu'un"],
+      "answer": "Rien",
+      "hint": "笔记例句：Rien ne + verbe，表示「没有什么……」。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je n'ai ___ dit.",
+      "answer": "rien",
+      "hint": "笔记：rien 放在助动词后、过去分词前：n'ai rien dit。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Je n'ai parlé à ___ .",
+      "answer": "personne",
+      "hint": "笔记对比：personne 放在动词两边；复合时态中放在助动词后。"
+    },
+    {
+      "type": "translate",
+      "prompt": "没有什么让我感兴趣。",
+      "answer": "Rien ne m'intéresse.",
+      "hint": "Rien ne + verbe；参照笔记原句。"
+    },
+    {
+      "type": "choice",
+      "prompt": "J'ai deux frères : l'un est médecin, ___ est avocat.",
+      "options": ["l'autre", "un autre", "d'autres", "les autres"],
+      "answer": "l'autre",
+      "hint": "笔记：l'autre = the other / the other one，两者中的另一个。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Il a acheté un livre et ___ livre.",
+      "answer": "un autre",
+      "hint": "笔记：un(e) autre = another，后接单数名词。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Il a acheté deux livres et ___ livres.",
+      "answer": "d'autres",
+      "hint": "笔记：d'autres = others，后接复数名词。"
+    },
+    {
+      "type": "choice",
+      "prompt": "Les étudiants sont ici : ___ sont en retard.",
+      "options": ["les autres", "d'autres", "l'autre", "un autre"],
+      "answer": "les autres",
+      "hint": "笔记：les autres = the others，特指其余所有人。"
+    },
+    {
+      "type": "translate",
+      "prompt": "其他人（特指的那些人）都来了。",
+      "answer": "Les autres sont venus.",
+      "hint": "les autres 作主语，动词按复数配合。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Y a-t-il ___ de nouveau chez les hommes ?",
+      "answer": "quelque chose",
+      "hint": "笔记例句：quelque chose + de + 形容词（阳性单数）。"
+    },
+    {
+      "type": "fill",
+      "prompt": "C'est ___ de gentil.",
+      "answer": "quelqu'un",
+      "hint": "笔记例句：quelqu'un de gentil/méchant。"
+    },
+    {
+      "type": "choice",
+      "prompt": "选出符合笔记形式的表达。",
+      "options": ["quelque chose de nouveau", "quelque chose de nouvelle", "quelque chose nouveaux", "quelque chose neuve"],
+      "answer": "quelque chose de nouveau",
+      "hint": "笔记：quelque chose/quelqu'un/rien/personne + de + 形容词，形容词用阳性单数。"
+    },
+    {
+      "type": "fill",
+      "prompt": "Rien ___ intéressant dans ce film.",
+      "answer": "de",
+      "hint": "rien de + 形容词；形容词保持阳性单数 intéressant。"
+    },
+    {
+      "type": "choice",
+      "prompt": "Il n'y a ___ de méchant ici.",
+      "options": ["personne", "rien", "quelqu'un", "quelque chose"],
+      "answer": "personne",
+      "hint": "personne de + 形容词 = 没有坏人；参照笔记清单。"
+    },
+    {
+      "type": "translate",
+      "prompt": "有没有什么新鲜事？",
+      "answer": "Y a-t-il quelque chose de nouveau ?",
+      "hint": "笔记原句；注意 quelque chose de nouveau 中形容词形式。"
+    },
+    {
+      "type": "translate",
+      "prompt": "我从未去过那里。",
+      "answer": "Je n'y suis jamais allé.",
+      "hint": "y 代替 à un lieu；复合时态放在助动词 suis 前，ne...jamais 包住助动词。"
+    }
+  ]
+}
