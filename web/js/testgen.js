@@ -74,7 +74,7 @@ function questionHTML(q, i) {
 async function renderSet(app, date) {
   let doc;
   try {
-    doc = await api(`api/tools/testgen/${encodeURIComponent(date)}`);
+    doc = await api(`api/tools/testgen/${encodeURIComponent(date)}?with_keys=1`);
   } catch (err) {
     app.innerHTML = `${pageHead('testgen', '读取失败')}<div class="card empty">${esc(err.message)} · <a href="#/tools/testgen">返回列表</a></div>`;
     return;

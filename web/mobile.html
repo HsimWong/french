@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#185fa5">
+<title>每日法语练习 · 手机版</title>
+<style>
+:root{--blue:#185fa5;--blue-dark:#0c447c;--ink:#20242b;--muted:#6b7280;--line:#e3e7ed;--page:#f6f8fb;--ok:#1f8a4c;--bad:#c0392b;--card:#fff}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--page);padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--blue);color:#fff;box-shadow:0 2px 10px rgba(12,68,124,.18)}
+.topbar b{font-size:17px;letter-spacing:.3px}
+.topbar a{color:#fff;text-decoration:none;font-size:14px;padding:6px 10px;border:1px solid rgba(255,255,255,.45);border-radius:8px;white-space:nowrap}
+.wrap{max-width:720px;margin:0 auto;padding:14px}
+.panel,.qcard{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 3px rgba(16,24,40,.04)}
+.panel{padding:14px;margin-bottom:12px}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.controls label{font-size:13px;color:var(--muted)}
+select{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font-size:15px}
+button{font:inherit;cursor:pointer;border-radius:9px;padding:10px 16px;border:1px solid var(--line);background:#fff;color:var(--ink);min-height:44px}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+button.ghost{background:transparent}
+button:disabled{opacity:.5;cursor:default}
+.meta{margin-top:8px;font-size:13px;color:var(--muted)}
+.score{margin:0 0 12px;padding:12px 14px;border-radius:10px;background:#eaf2fb;color:var(--blue-dark);font-weight:600;min-height:20px}
+.qcard{padding:14px;margin-bottom:12px}
+.qhead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.qno{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;flex:none}
+.qtype{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.prompt{white-space:pre-wrap;word-break:break-word;font-size:16px;line-height:1.7;margin-bottom:12px}
+.options{display:grid;gap:8px}
+.opt{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:#fbfcfe;line-height:1.5}
+.opt input{width:19px;height:19px;margin:2px 0 0;flex:none;accent-color:var(--blue)}
+input.txt,textarea.txt{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px;font:inherit;background:#fff;color:var(--ink)}
+textarea.txt{min-height:110px;resize:vertical;line-height:1.6}
+.result{margin-top:11px;font-size:14px;line-height:1.65}
+.result:empty{display:none}
+.result .ok{color:var(--ok);font-weight:600}
+.result .bad{color:var(--bad);font-weight:600}
+.result .ans,.result .hint{margin-top:5px;padding:8px 10px;border-radius:8px;background:#f6f8fb}
+.result .hint{color:var(--muted)}
+.right{border-color:var(--ok)!important;background:#f2fbf5!important}
+.wrong{border-color:var(--bad)!important;background:#fff5f4!important}
+.empty{padding:34px 18px;text-align:center;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:12px}
+.actionbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
+.actionbar button{flex:1}
+.actionbar .primary{flex:2}
+.hidden{display:none!important}
+a.inline{color:var(--blue)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <b>每日法语练习</b>
+  <a href="./">返回学习台</a>
+</header>
+
+<main class="wrap">
+  <section class="panel">
+    <div class="controls">
+      <label for="dateSel">题集</label>
+      <select id="dateSel" aria-label="选择题集日期"></select>
+      <button type="button" id="refresh" class="ghost">刷新</button>
+    </div>
+    <div class="meta" id="meta">正在读取题集…</div>
+  </section>
+
+  <div class="score" id="score">选择今日题集后即可作答。</div>
+  <form id="quiz" autocomplete="off"></form>
+  <div class="empty hidden" id="empty"></div>
+</main>
+
+<footer class="actionbar">
+  <button type="button" id="reset" class="ghost">重置</button>
+  <button type="button" id="submit" class="primary">提交并判分</button>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  const $ = function (s) { return document.querySelector(s); };
+  const dateSel = $('#dateSel');
+  const meta = $('#meta');
+  const score = $('#score');
+  const quiz = $('#quiz');
+  const empty = $('#empty');
+  const submitBtn = $('#submit');
+  const resetBtn = $('#reset');
+  const refreshBtn = $('#refresh');
+  let current = null;
+
+  const TYPE = { choice: '选择题', fill: '填空题', translate: '翻译', writing: '写作' };
+
+  function todayStr() {
+    const d = new Date();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function normalise(s) {
+    return String(s == null ? '' : s).trim().replace(/\s+/g, ' ').toLowerCase()
+      .replace(/[.。!?！？]+$/, '');
+  }
+
+  function showEmpty(html) {
+    quiz.innerHTML = '';
+    empty.innerHTML = html;
+    empty.classList.remove('hidden');
+  }
+
+  function hideEmpty() {
+    empty.classList.add('hidden');
+    empty.innerHTML = '';
+  }
+
+  async function getJSON(path) {
+    let res;
+    try {
+      res = await fetch(path, {
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json' }
+      });
+    } catch (err) {
+      throw new Error('无法连接服务器：' + err.message);
+    }
+    if (res.status === 401) {
+      throw new Error('会话已过期，请先返回学习台登录，再刷新本页。');
+    }
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    return data;
+  }
+
+  function addResult(card, html, cls) {
+    let box = card.querySelector('.result');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'result';
+      card.appendChild(box);
+    }
+    box.innerHTML = html;
+    if (cls) box.querySelectorAll('.opt, .txt').forEach(function (el) { el.classList.add(cls); });
+  }
+
+  function makeQuestion(q, i) {
+    const card = document.createElement('section');
+    card.className = 'qcard';
+    card.dataset.index = String(i);
+
+    const head = document.createElement('div');
+    head.className = 'qhead';
+    const no = document.createElement('span');
+    no.className = 'qno';
+    no.textContent = String(i + 1);
+    const type = document.createElement('span');
+    type.className = 'qtype';
+    type.textContent = TYPE[q.type] || q.type;
+    head.appendChild(no);
+    head.appendChild(type);
+
+    const prompt = document.createElement('div');
+    prompt.className = 'prompt';
+    prompt.textContent = q.prompt || '';
+
+    card.appendChild(head);
+    card.appendChild(prompt);
+
+    if (q.type === 'choice') {
+      const box = document.createElement('div');
+      box.className = 'options';
+      (q.options || []).forEach(function (opt, k) {
+        const label = document.createElement('label');
+        label.className = 'opt';
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = 'q' + i;
+        input.value = String(k);
+        const text = document.createElement('span');
+        text.textContent = opt;
+        label.appendChild(input);
+        label.appendChild(text);
+        box.appendChild(label);
+      });
+      card.appendChild(box);
+    } else if (q.type === 'writing') {
+      const ta = document.createElement('textarea');
+      ta.className = 'txt';
+      ta.rows = 5;
+      ta.placeholder = '在这里写作…';
+      card.appendChild(ta);
+    } else {
+      const input = document.createElement('input');
+      input.className = 'txt';
+      input.type = 'text';
+      input.placeholder = q.type === 'translate' ? '输入译文…' : '输入答案…';
+      card.appendChild(input);
+    }
+
+    const result = document.createElement('div');
+    result.className = 'result';
+    card.appendChild(result);
+    return card;
+  }
+
+  function renderSet(doc) {
+    current = doc;
+    hideEmpty();
+    meta.textContent = doc.date + ' · ' + (doc.questions || []).length + ' 题' + (doc.title ? ' · ' + doc.title : '');
+    score.textContent = '作答后点底部「提交并判分」。';
+    quiz.innerHTML = '';
+    (doc.questions || []).forEach(function (q, i) {
+      quiz.appendChild(makeQuestion(q, i));
+    });
+    if (!(doc.questions || []).length) showEmpty('这套题集暂时没有题目。');
+  }
+
+  async function loadSet(date) {
+    meta.textContent = '正在读取 ' + date + ' 的题目…';
+    score.textContent = '';
+    try {
+      const doc = await getJSON('api/tools/testgen/' + encodeURIComponent(date) + '?with_keys=1');
+      renderSet(doc);
+    } catch (err) {
+      showEmpty('读取失败：' + err.message);
+      meta.textContent = '读取失败';
+    }
+  }
+
+  async function loadSets() {
+    meta.textContent = '正在读取题集列表…';
+    try {
+      const data = await getJSON('api/tools/testgen/list');
+      const sets = data.sets || [];
+      if (!sets.length) {
+        dateSel.innerHTML = '';
+        showEmpty('还没有发布练习。等每日任务上传后，这里会自动出现。');
+        meta.textContent = '暂无题集';
+        return;
+      }
+      const today = todayStr();
+      const preferred = sets.some(function (s) { return s.date === today; }) ? today : sets[0].date;
+      dateSel.innerHTML = '';
+      sets.forEach(function (s) {
+        const opt = document.createElement('option');
+        opt.value = s.date;
+        opt.textContent = s.date + (s.date === today ? '（今天）' : '') + ' · ' + s.title + ' · ' + s.count + '题';
+        dateSel.appendChild(opt);
+      });
+      dateSel.value = preferred;
+      await loadSet(preferred);
+    } catch (err) {
+      showEmpty('读取题集列表失败：' + err.message);
+      meta.textContent = '读取失败';
+    }
+  }
+
+  function grade() {
+    if (!current) return;
+    const questions = current.questions || [];
+    let graded = 0, right = 0, wrong = 0, writing = 0;
+    questions.forEach(function (q, i) {
+      const card = quiz.querySelector('[data-index="' + i + '"]');
+      if (!card) return;
+      let given = '';
+      if (q.type === 'choice') {
+        const picked = card.querySelector('input:checked');
+        given = picked ? (q.options[Number(picked.value)] || '') : '';
+      } else {
+        const field = card.querySelector('.txt');
+        given = field ? field.value : '';
+      }
+
+      if (q.type === 'writing') {
+        writing++;
+        let html = '<div class="ok">已提交，请对照参考答案自评</div>';
+        html += '<div class="ans">参考答案：' + (q.answer || '（未提供）') + '</div>';
+        if (q.hint) html += '<div class="hint">' + q.hint + '</div>';
+        addResult(card, html, '');
+        return;
+      }
+
+      graded++;
+      const ok = normalise(given) === normalise(q.answer);
+      if (ok) right++; else wrong++;
+      let html = '<div class="' + (ok ? 'ok' : 'bad') + '">' + (ok ? '正确' : '错误') + '</div>';
+      if (!ok) html += '<div class="ans">正确答案：' + (q.answer || '') + '</div>';
+      if (q.hint) html += '<div class="hint">' + q.hint + '</div>';
+      addResult(card, html, ok ? 'right' : 'wrong');
+    });
+    const parts = [];
+    if (graded) parts.push('客观题 ' + right + ' / ' + graded + ' 正确');
+    if (wrong) parts.push(wrong + ' 题需订正');
+    if (writing) parts.push(writing + ' 道写作题请自评');
+    score.textContent = parts.length ? parts.join('；') : '暂无可判分题目。';
+  }
+
+  function reset() {
+    quiz.querySelectorAll('input, textarea').forEach(function (el) {
+      if (el.type === 'radio') el.checked = false;
+      else el.value = '';
+      el.classList.remove('right', 'wrong');
+    });
+    quiz.querySelectorAll('.result').forEach(function (el) { el.innerHTML = ''; });
+    score.textContent = '已重置，可以重新作答。';
+  }
+
+  dateSel.addEventListener('change', function () { loadSet(dateSel.value); });
+  refreshBtn.addEventListener('click', loadSets);
+  submitBtn.addEventListener('click', grade);
+  resetBtn.addEventListener('click', reset);
+
+  loadSets();
+})();
+</script>
+</body>
+</html>
