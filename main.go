@@ -40,6 +40,7 @@ func main() {
 	registerSpeakingRoutes(mux, db)
 	registerToolRoutes(mux, db)
 	registerHomeworkRoutes(mux, db)
+	registerTestgenRoutes(mux, db)
 
 	gate := newAuthGate()
 	gate.registerAuthRoutes(mux)

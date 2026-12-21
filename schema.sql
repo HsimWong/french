@@ -283,4 +283,27 @@ CREATE TABLE IF NOT EXISTS homework_media (
   created_at    TEXT NOT NULL
 );
 
+-- testgen: one question set per day, uploaded by the daily automation.
+-- Question types: choice | fill | translate | writing.
+CREATE TABLE IF NOT EXISTS testgen_set (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  practice_date TEXT NOT NULL UNIQUE,
+  title         TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_testgen_set_date ON testgen_set(practice_date DESC);
+
+CREATE TABLE IF NOT EXISTS testgen_question (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  set_id     INTEGER NOT NULL REFERENCES testgen_set(id),
+  type       TEXT NOT NULL,               -- choice | fill | translate | writing
+  prompt     TEXT NOT NULL,
+  options    TEXT NOT NULL DEFAULT '',    -- JSON array of strings, choice only
+  answer     TEXT NOT NULL DEFAULT '',
+  hint       TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_testgen_question_set ON testgen_question(set_id, sort_order);
+
 INSERT OR IGNORE INTO meta(key, value) VALUES ('answer_import_hint', 'pending');

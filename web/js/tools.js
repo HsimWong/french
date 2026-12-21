@@ -1,6 +1,7 @@
 // 小工具合集：二级导航页 + 各工具入口。新工具只需在 TOOLS 里加一张卡。
 import { api, esc, pageHead, toast } from './ui-core.js';
 import { flushPDFOverlays, renderPDFLighter } from './pdf-lighter.js';
+import { testgenRoute } from './testgen.js';
 export { flushPDFOverlays };
 
 const TOOLS = [
@@ -12,11 +13,11 @@ const TOOLS = [
     href: '#/tools/pdflighter',
   },
   {
-    id: 'coming',
-    name: '更多工具',
-    kicker: '待补充',
-    desc: '后续会在这里接入更多小工具。',
-    href: '',
+    id: 'testgen',
+    name: 'testgen',
+    kicker: '每日 · 练习',
+    desc: '每天一套练习题：选择、填空、翻译、写作。上传后在这里作答，客观题自动判分。',
+    href: '#/tools/testgen',
   },
 ];
 
@@ -83,6 +84,10 @@ async function renderIndex(app) {
 export async function toolsRoute(app, path, params) {
   if (path.startsWith('/tools/pdflighter')) {
     await renderPDFLighter(app, path.split('/')[3] || null, params?.get('note'));
+    return;
+  }
+  if (path.startsWith('/tools/testgen')) {
+    await testgenRoute(app, path);
     return;
   }
   await flushPDFOverlays(app);

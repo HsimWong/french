@@ -823,6 +823,31 @@ textarea.blank.essay:focus{background:#E6F1FB}
 .tool-doc-row a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tool-doc-row span{color:var(--muted);white-space:nowrap}
 .tool-doc-empty{font-size:12px;color:var(--faint);padding:10px 0}
+.tg-doc-row{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
+.tg-doc-row a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.tg-doc-row a b{color:var(--blue-dark);margin-right:6px}
+.tg-doc-row span{font-size:11px;color:var(--muted);white-space:nowrap}
+.tg-doc-empty{font-size:12px;color:var(--faint);padding:12px 0}
+.tg-editor-bar{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.tg-editor-bar .spacer{flex:1}
+.tg-score{font-size:13px;font-weight:600;color:var(--blue-dark);margin-bottom:12px}
+.tg-q{padding:16px 18px;margin-bottom:12px}
+.tg-q-head{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);margin-bottom:8px}
+.tg-q-no{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:9px;background:var(--blue);color:#fff;font-weight:600}
+.tg-q-type{border:1px solid var(--line);border-radius:9px;padding:1px 7px}
+.tg-q-prompt{font-size:15px;line-height:1.7;margin-bottom:12px;white-space:pre-wrap}
+.tg-options{display:flex;flex-direction:column;gap:8px}
+.tg-option{display:flex;align-items:center;gap:8px;font-size:14px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.tg-option:hover{border-color:var(--blue)}
+.tg-input,.tg-writing{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.6}
+.tg-writing{min-height:130px;resize:vertical}
+.tg-q-result{margin-top:10px;font-size:12px;line-height:1.6}
+.tg-ok{color:var(--green);font-weight:600}
+.tg-bad{color:var(--red);font-weight:600}
+.tg-answer,.tg-hint{margin-top:3px}
+.tg-hint{color:var(--muted)}
+.tg-right{border-color:var(--green);background:rgba(29,122,76,.06)}
+.tg-wrong{border-color:var(--red);background:rgba(192,57,43,.06)}
 
 .pdf-toolbar{
   display:flex;align-items:center;gap:7px;flex-wrap:wrap;background:var(--surface);

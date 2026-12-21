@@ -147,12 +147,13 @@ func (g *authGate) wrap(next http.Handler) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		// /api/speaking/ingest (upsert prompts) and /api/speaking/status
-		// (read-only latest-episode probe) are the only non-auth endpoints
-		// outside the gate: both carry their own scoped token
-		// (SPEAKING_INGEST_TOKEN) and are used by the daily automation.
-		// They cannot read or modify anything else.
-		if p == "/api/health" || p == "/api/speaking/ingest" || p == "/api/speaking/status" || strings.HasPrefix(p, "/api/auth/") {
+		// /api/speaking/ingest (upsert prompts), /api/speaking/status
+		// (read-only latest-episode probe) and /api/tools/testgen/ingest
+		// (daily question sets) are the only non-auth endpoints outside the
+		// gate: all carry the same scoped token (SPEAKING_INGEST_TOKEN)
+		// and are used by the daily automation. They cannot read or modify
+		// anything else.
+		if p == "/api/health" || p == "/api/speaking/ingest" || p == "/api/speaking/status" || p == "/api/tools/testgen/ingest" || strings.HasPrefix(p, "/api/auth/") {
 			next.ServeHTTP(w, r)
 			return
 		}
