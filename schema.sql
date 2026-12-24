@@ -158,6 +158,19 @@ CREATE TABLE IF NOT EXISTS study_log (
 );
 CREATE INDEX IF NOT EXISTS idx_study_log_day ON study_log(user_id, day);
 
+-- Active time spent outside a specific course (tools, homework, lesson notes,
+-- mobile daily drills). Keyed by bucket rather than course_id so the per-course
+-- breakdown stays clean while totals and the contribution wall include it.
+CREATE TABLE IF NOT EXISTS activity_log (
+  user_id   INTEGER NOT NULL DEFAULT 1,
+  day       TEXT NOT NULL,               -- local YYYY-MM-DD (Asia/Shanghai)
+  bucket    TEXT NOT NULL,
+  seconds   INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, day, bucket)
+);
+CREATE INDEX IF NOT EXISTS idx_activity_log_day ON activity_log(user_id, day);
+
 -- Dictionary data is independent from the course content. The reverse form
 -- index maps an inflected spelling back to one or more dictionary entries.
 CREATE TABLE IF NOT EXISTS dict_entry (

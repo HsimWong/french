@@ -312,6 +312,40 @@ a.inline{color:var(--blue)}
   submitBtn.addEventListener('click', grade);
   resetBtn.addEventListener('click', reset);
 
+  // Count active time on the mobile drill page in the overall study totals.
+  let lastActivity = Date.now();
+  let lastTick = Date.now();
+  let pending = 0;
+  for (const ev of ['pointerdown', 'keydown', 'scroll', 'touchstart']) {
+    window.addEventListener(ev, function () { lastActivity = Date.now(); }, { passive: true });
+  }
+  function sendTime(seconds, beacon) {
+    if (seconds < 1) return;
+    const body = JSON.stringify({ bucket: 'mobile', seconds: seconds });
+    if (beacon && navigator.sendBeacon) {
+      navigator.sendBeacon('api/study/ping', new Blob([body], { type: 'application/json' }));
+    } else {
+      fetch('api/study/ping', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: body
+      }).catch(function () {});
+    }
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') lastTick = Date.now();
+    else { sendTime(pending, true); pending = 0; }
+  });
+  window.addEventListener('pagehide', function () { sendTime(pending, true); pending = 0; });
+  setInterval(function () {
+    const now = Date.now();
+    const elapsed = Math.min((now - lastTick) / 1000, 8);
+    lastTick = now;
+    if (document.visibilityState === 'visible' && now - lastActivity <= 60000) {
+      pending += Math.max(0, Math.round(elapsed));
+    }
+    if (pending >= 20) { sendTime(pending, false); pending = 0; }
+  }, 5000);
+
   loadSets();
 })();
 </script>

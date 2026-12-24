@@ -88,16 +88,12 @@ func registerStatsRoutes(mux *http.ServeMux, db *sql.DB) {
 	// buggy/stuck client can never inflate the numbers by hours at once.
 	mux.HandleFunc("POST /api/study/ping", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			CourseID int64 `json:"course_id"`
-			Seconds  int64 `json:"seconds"`
+			CourseID int64  `json:"course_id"`
+			Bucket   string `json:"bucket"`
+			Seconds  int64  `json:"seconds"`
 		}
 		if err := readJSON(r, &in); err != nil {
 			writeErr(w, 400, "invalid request")
-			return
-		}
-		var exists int
-		if err := db.QueryRow(`SELECT 1 FROM course WHERE id=?`, in.CourseID).Scan(&exists); err != nil {
-			writeErr(w, 400, "unknown course")
 			return
 		}
 		if in.Seconds < 1 {
@@ -109,6 +105,30 @@ func registerStatsRoutes(mux *http.ServeMux, db *sql.DB) {
 		}
 		day := todayLocal()
 		now := time.Now().UTC().Format(time.RFC3339)
+		bucket := strings.TrimSpace(in.Bucket)
+		if len(bucket) > 40 {
+			bucket = bucket[:40]
+		}
+		// Tool/homework/mobile pings carry a bucket instead of a course_id, so
+		// they land in activity_log and never distort per-course durations.
+		if bucket != "" {
+			_, err := db.Exec(`INSERT INTO activity_log(user_id, day, bucket, seconds, updated_at)
+				VALUES(1,?,?,?,?)
+				ON CONFLICT(user_id, day, bucket) DO UPDATE SET
+				  seconds=seconds+excluded.seconds, updated_at=excluded.updated_at`,
+				day, bucket, in.Seconds, now)
+			if err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			writeJSON(w, 200, map[string]any{"ok": true, "day": day, "bucket": bucket, "seconds": in.Seconds})
+			return
+		}
+		var exists int
+		if err := db.QueryRow(`SELECT 1 FROM course WHERE id=?`, in.CourseID).Scan(&exists); err != nil {
+			writeErr(w, 400, "unknown course")
+			return
+		}
 		_, err := db.Exec(`INSERT INTO study_log(user_id, day, course_id, seconds, updated_at)
 			VALUES(1,?,?,?,?)
 			ON CONFLICT(user_id, day, course_id) DO UPDATE SET
@@ -148,8 +168,7 @@ func registerStatsRoutes(mux *http.ServeMux, db *sql.DB) {
 		all.Days = days
 		all.Timezone = "Asia/Shanghai (UTC+08:00)"
 		all.WorkFormula = "活跃分钟数 + 交卷次数 + 笔记条数"
-		all.TodaySeconds = dailyToday(all.Courses, today)
-		all.TotalSeconds = sumCourseTotals(all.Courses)
+		all.TodaySeconds = all.Daily[today].Seconds
 		all.ActiveDays, all.Streak, all.LongestStreak = streaks(days, all.Daily)
 		writeJSON(w, 200, all)
 	})
@@ -206,6 +225,7 @@ func loadActivityStats(db *sql.DB, days []string, inRange map[string]bool) (*act
 		if c := byID[cid]; c != nil {
 			c.totalSeconds += sec
 		}
+		out.TotalSeconds += sec
 		if inRange[day] {
 			logs = append(logs, logRow{day, cid, sec})
 		}
@@ -219,6 +239,28 @@ func loadActivityStats(db *sql.DB, days []string, inRange map[string]bool) (*act
 		d.Seconds += l.seconds
 		out.Daily[l.day] = d
 	}
+
+	// Tool / homework / lesson-notes / mobile time has no course attribution,
+	// but counts toward daily active seconds, workload and totals.
+	rows, err = db.Query(`SELECT day, seconds FROM activity_log`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var day string
+		var sec int64
+		if err := rows.Scan(&day, &sec); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out.TotalSeconds += sec
+		if inRange[day] {
+			d := out.Daily[day]
+			d.Seconds += sec
+			out.Daily[day] = d
+		}
+	}
+	rows.Close()
 
 	// Submissions and graded answers come from the immutable revision log,
 	// joined back to the owning course so the wall has real historical data.
@@ -280,22 +322,6 @@ func loadActivityStats(db *sql.DB, days []string, inRange map[string]bool) (*act
 		out.Daily[day] = d
 	}
 	return out, nil
-}
-
-func dailyToday(courses []statsCourse, day string) int64 {
-	var total int64
-	for _, c := range courses {
-		total += c.Days[day]
-	}
-	return total
-}
-
-func sumCourseTotals(courses []statsCourse) int64 {
-	var total int64
-	for _, c := range courses {
-		total += c.TotalSeconds
-	}
-	return total
 }
 
 // streaks returns active-day count, the current streak and the longest

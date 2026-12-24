@@ -2,6 +2,12 @@ package main
 
 import (
 	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -99,5 +105,58 @@ func TestTodayLocalUsesFixedOffset(t *testing.T) {
 	got := todayLocal()
 	if _, err := time.ParseInLocation("2006-01-02", got, shanghai); err != nil {
 		t.Errorf("todayLocal() = %q, want YYYY-MM-DD: %v", got, err)
+	}
+}
+
+func TestToolActivityCountsInTotals(t *testing.T) {
+	// A minimal schema-only DB: openDB imports the full 164 MB lexicon, which
+	// is unnecessary here and would exceed the short test budget.
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "stats.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec("PRAGMA foreign_keys = ON; " + schemaSQL); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO course(id, code, title_fr, level, source_book) VALUES(1,'g','Grammaire','A2-B1','book')`); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	registerStatsRoutes(mux, db)
+	for _, body := range []string{
+		`{"course_id":1,"seconds":30}`,
+		`{"bucket":"tools/pdflighter","seconds":45}`,
+		`{"bucket":"homework","seconds":25}`,
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/study/ping", strings.NewReader(body)))
+		if rec.Code != 200 {
+			t.Fatalf("ping %s: status %d %s", body, rec.Code, rec.Body.String())
+		}
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/stats/activity", nil))
+	if rec.Code != 200 {
+		t.Fatalf("stats: status %d %s", rec.Code, rec.Body.String())
+	}
+	var s activityStats
+	if err := json.Unmarshal(rec.Body.Bytes(), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.TotalSeconds != 100 || s.TodaySeconds != 100 {
+		t.Errorf("totals: got total=%d today=%d, want 100/100", s.TotalSeconds, s.TodaySeconds)
+	}
+	if d := s.Daily[s.Today]; d.Seconds != 100 || d.Work != 2 {
+		t.Errorf("daily today: got %+v, want seconds=100 work=2", d)
+	}
+	for _, c := range s.Courses {
+		if c.ID == 1 && c.TotalSeconds != 30 {
+			t.Errorf("course 1 total: got %d, want 30 (tool time must not be attributed)", c.TotalSeconds)
+		}
 	}
 }

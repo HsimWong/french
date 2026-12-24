@@ -120,7 +120,7 @@ export async function loadHomeStats() {
       <div class="section-label">学习时长与工作量</div>
       <div class="card stats-card">
         <div class="metrics stats-metrics">
-          <div class="metric"><div class="label">累计学习</div><div class="value">${fmtDuration(s.total_seconds)}</div><div class="hint">全部课程</div></div>
+          <div class="metric"><div class="label">累计学习</div><div class="value">${fmtDuration(s.total_seconds)}</div><div class="hint">课程与小工具</div></div>
           <div class="metric"><div class="label">今日学习</div><div class="value">${fmtDuration(s.today_seconds)}</div><div class="hint">${esc(s.today)}</div></div>
           <div class="metric"><div class="label">连续打卡</div><div class="value">${s.streak}</div><div class="hint">最长 ${s.longest_streak} 天</div></div>
           <div class="metric"><div class="label">活跃天数</div><div class="value">${s.active_days}</div><div class="hint">近 ${days.length} 天</div></div>
